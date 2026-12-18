@@ -131,6 +131,10 @@ object FoxTheme {
     val colors: FoxExtendedColors
         @Composable
         get() = LocalFoxColors.current
+
+    val mediaPalette: MediaPalette
+        @Composable
+        get() = LocalDynamicMediaPalette.current
 }
 
 val FoxShapes = Shapes(
@@ -142,6 +146,7 @@ val FoxShapes = Shapes(
 @Composable
 fun FoxPlayerTheme(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    activePalette: MediaPalette? = null,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -163,8 +168,12 @@ fun FoxPlayerTheme(
 
     val extendedColors = if (useDark) DarkFoxExtendedColors else LightFoxExtendedColors
     val colorScheme = if (useDark) FoxDarkColorScheme else FoxLightColorScheme
+    val resolvedPalette = activePalette ?: if (useDark) DefaultMediaPalettes.Dark else DefaultMediaPalettes.Light
 
-    CompositionLocalProvider(LocalFoxColors provides extendedColors) {
+    CompositionLocalProvider(
+        LocalFoxColors provides extendedColors,
+        LocalDynamicMediaPalette provides resolvedPalette
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = FoxTypography,

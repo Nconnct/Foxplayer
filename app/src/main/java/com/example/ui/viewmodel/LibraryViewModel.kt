@@ -66,6 +66,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            runCatching { repo.enrichMissingArtworkBackground() }
+        }
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         repo.seriesList,
         repo.movies,

@@ -38,8 +38,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,7 +76,9 @@ import com.example.ui.screens.SeriesDetailScreen
 import com.example.ui.screens.ServersScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.FoxTheme
+import com.example.ui.theme.LocalDynamicMediaPalette
 import com.example.ui.theme.NetflixCrimson
+import com.example.ui.theme.rememberAnimatedMediaPalette
 import com.example.ui.viewmodel.DetailViewModel
 import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.PlayerViewModel
@@ -100,6 +106,26 @@ fun FoxNavHost() {
     val homeUiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val searchQuery by libraryViewModel.searchQuery.collectAsStateWithLifecycle()
 
+    // Focused content drives PlayStation-OS-style app-wide dynamic palette
+    var focusedMediaUrl by remember { mutableStateOf<String?>(null) }
+    var focusedTitleSeed by remember { mutableStateOf<String?>(null) }
+
+    val defaultLibraryUrl = remember(homeUiState.continueWatching, homeUiState.series, homeUiState.movies) {
+        homeUiState.continueWatching.firstOrNull()?.let { it.item.backdropUrl ?: it.item.posterUrl ?: it.series?.posterUrl }
+            ?: homeUiState.series.firstOrNull()?.let { it.series.backdropUrl ?: it.series.posterUrl }
+            ?: homeUiState.movies.firstOrNull()?.let { it.item.backdropUrl ?: it.item.posterUrl }
+    }
+    val defaultTitleSeed = remember(homeUiState.continueWatching, homeUiState.series, homeUiState.movies) {
+        homeUiState.continueWatching.firstOrNull()?.let { it.series?.canonicalTitle ?: it.item.displayTitle }
+            ?: homeUiState.series.firstOrNull()?.series?.canonicalTitle
+            ?: homeUiState.movies.firstOrNull()?.item?.displayTitle
+    }
+
+    val activePalette = rememberAnimatedMediaPalette(
+        imageUrl = focusedMediaUrl ?: defaultLibraryUrl,
+        titleSeed = focusedTitleSeed ?: defaultTitleSeed
+    )
+
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri: Uri? ->
@@ -122,86 +148,102 @@ fun FoxNavHost() {
         currentDest?.hasRoute(tab.route::class) == true
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
+    CompositionLocalProvider(LocalDynamicMediaPalette provides activePalette) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 600.dp
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                if (isTopLevel && useRail) {
-                    val foxColors = FoxTheme.colors
-                    NavigationRail(containerColor = foxColors.cardSurface) {
-                        TOP_TABS.forEach { tab ->
-                            val selected = currentDest?.hasRoute(tab.route::class) == true
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
+            Box(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (isTopLevel && useRail) {
+                        val foxColors = FoxTheme.colors
+                        val palette = FoxTheme.mediaPalette
+                        NavigationRail(containerColor = palette.backdropDeep) {
+                            TOP_TABS.forEach { tab ->
+                                val selected = currentDest?.hasRoute(tab.route::class) == true
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = {
+                                        navController.navigate(tab.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
                                         }
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = { Text(tab.label) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = palette.onPillFill,
+                                        selectedTextColor = foxColors.textPrimary,
+                                        indicatorColor = palette.accentColor,
+                                        unselectedIconColor = foxColors.textSecondary,
+                                        unselectedTextColor = foxColors.textSecondary
+                                    ),
+                                    modifier = Modifier.testTag(tab.testTag)
+                                )
+                            }
+                        }
+                    }
+
+                    NavHost(
+                        navController = navController,
+                        startDestination = FoxRoute.Home,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        composable<FoxRoute.Home> {
+                            HomeScreen(
+                                uiState = homeUiState,
+                                onFocusContent = { titleSeed, artworkUrl ->
+                                    if (!titleSeed.isNullOrBlank() || !artworkUrl.isNullOrBlank()) {
+                                        focusedTitleSeed = titleSeed
+                                        focusedMediaUrl = artworkUrl
+                                    }
+                                },
+                                onAddFolderClick = { folderPicker.launch(null) },
+                                onPickVideosClick = { videoPicker.launch(VideoFormatCatalog.PICKER_MIME_TYPES) },
+                                onRescanClick = libraryViewModel::rescanAll,
+                                onDismissScanBanner = libraryViewModel::clearScanBanner,
+                                onOpenSearch = { initialQ ->
+                                    libraryViewModel.setSearchQuery(initialQ.orEmpty())
+                                    navController.navigate(FoxRoute.Search(initialQ))
+                                },
+                                onOpenFiles = {
+                                    navController.navigate(FoxRoute.Files) {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                         launchSingleTop = true
                                         restoreState = true
                                     }
                                 },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
+                                onOpenAddStorage = { navController.navigate(FoxRoute.AddStorage) },
+                                onOpenCleanup = { navController.navigate(FoxRoute.Cleanup) },
+                                onPlayMediaItem = { itemId ->
+                                    navController.navigate(FoxRoute.Player(mediaItemId = itemId))
                                 },
-                                label = { Text(tab.label) },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = Color.White,
-                                    selectedTextColor = foxColors.textPrimary,
-                                    indicatorColor = NetflixCrimson,
-                                    unselectedIconColor = foxColors.textSecondary,
-                                    unselectedTextColor = foxColors.textSecondary
-                                ),
-                                modifier = Modifier.testTag(tab.testTag)
+                                onOpenMovieDetail = { itemId ->
+                                    homeUiState.movies.firstOrNull { it.item.id == itemId }?.let { m ->
+                                        focusedTitleSeed = m.item.displayTitle
+                                        focusedMediaUrl = m.item.backdropUrl ?: m.item.posterUrl
+                                    }
+                                    navController.navigate(FoxRoute.MovieDetail(mediaItemId = itemId))
+                                },
+                                onOpenSeriesDetail = { seriesId ->
+                                    homeUiState.series.firstOrNull { it.series.id == seriesId }?.let { s ->
+                                        focusedTitleSeed = s.series.canonicalTitle
+                                        focusedMediaUrl = s.series.backdropUrl ?: s.series.posterUrl
+                                    }
+                                    navController.navigate(FoxRoute.SeriesDetail(seriesId = seriesId))
+                                },
+                                onIdentifyItemWithAi = libraryViewModel::identifyItemWithAi,
+                                onClearIdentifyState = libraryViewModel::clearIdentifyState,
+                                onConnectServer = libraryViewModel::addAndSyncMediaServer
                             )
                         }
-                    }
-                }
-
-                NavHost(
-                    navController = navController,
-                    startDestination = FoxRoute.Home,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    composable<FoxRoute.Home> {
-                        HomeScreen(
-                            uiState = homeUiState,
-                            onAddFolderClick = { folderPicker.launch(null) },
-                            onPickVideosClick = { videoPicker.launch(VideoFormatCatalog.PICKER_MIME_TYPES) },
-                            onRescanClick = libraryViewModel::rescanAll,
-                            onDismissScanBanner = libraryViewModel::clearScanBanner,
-                            onOpenSearch = { initialQ ->
-                                libraryViewModel.setSearchQuery(initialQ.orEmpty())
-                                navController.navigate(FoxRoute.Search(initialQ))
-                            },
-                            onOpenFiles = {
-                                navController.navigate(FoxRoute.Files) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            onOpenAddStorage = { navController.navigate(FoxRoute.AddStorage) },
-                            onOpenCleanup = { navController.navigate(FoxRoute.Cleanup) },
-                            onPlayMediaItem = { itemId ->
-                                navController.navigate(FoxRoute.Player(mediaItemId = itemId))
-                            },
-                            onOpenMovieDetail = { itemId ->
-                                navController.navigate(FoxRoute.MovieDetail(mediaItemId = itemId))
-                            },
-                            onOpenSeriesDetail = { seriesId ->
-                                navController.navigate(FoxRoute.SeriesDetail(seriesId = seriesId))
-                            },
-                            onIdentifyItemWithAi = libraryViewModel::identifyItemWithAi,
-                            onClearIdentifyState = libraryViewModel::clearIdentifyState,
-                            onConnectServer = libraryViewModel::addAndSyncMediaServer
-                        )
-                    }
 
                     composable<FoxRoute.Files> {
                         FilesScreen(
@@ -211,7 +253,11 @@ fun FoxNavHost() {
                             onPickVideosClick = { videoPicker.launch(VideoFormatCatalog.PICKER_MIME_TYPES) },
                             onRescanAllClick = libraryViewModel::rescanAll,
                             onRemoveFolder = libraryViewModel::removeFolder,
-                            onOpenCleanup = { navController.navigate(FoxRoute.Cleanup) }
+                            onOpenCleanup = { navController.navigate(FoxRoute.Cleanup) },
+                            onOpenSearch = { initialQ ->
+                                libraryViewModel.setSearchQuery(initialQ.orEmpty())
+                                navController.navigate(FoxRoute.Search(initialQ))
+                            }
                         )
                     }
 
@@ -415,12 +461,13 @@ fun FoxNavHost() {
                             restoreState = true
                         }
                     },
-                    modifier = Modifier
+                modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(horizontal = 24.dp, vertical = 14.dp)
                 )
             }
+        }
         }
     }
 }
@@ -433,13 +480,15 @@ private fun FloatingPillBottomBar(
     modifier: Modifier = Modifier
 ) {
     val foxColors = FoxTheme.colors
+    val palette = FoxTheme.mediaPalette
     FluidGlassCard(
         modifier = modifier
             .widthIn(max = 420.dp)
             .fillMaxWidth()
             .height(66.dp),
         shape = RoundedCornerShape(33.dp),
-        tintColor = foxColors.navDockTint,
+        tintColor = if (foxColors.isDark) palette.backdropDeep.copy(alpha = 0.86f) else foxColors.navDockTint,
+        accentGlow = palette.accentColor,
         highlightAlpha = if (foxColors.isDark) 0.30f else 0.94f,
         blurRadius = 22.dp,
         elevation = if (foxColors.isDark) 16.dp else 10.dp
@@ -456,13 +505,16 @@ private fun FloatingPillBottomBar(
                 val tint by animateColorAsState(
                     targetValue = when {
                         selected && foxColors.isDark -> Color.White
-                        selected -> NetflixCrimson
+                        selected -> palette.accentColor
                         else -> foxColors.textSecondary
                     },
                     label = "tab_tint"
                 )
                 val pillBg by animateColorAsState(
-                    targetValue = if (selected) foxColors.navPillActiveBg else Color.Transparent,
+                    targetValue = if (selected) {
+                        if (foxColors.isDark) palette.accentColor.copy(alpha = 0.22f)
+                        else palette.accentColor.copy(alpha = 0.14f)
+                    } else Color.Transparent,
                     label = "tab_pill_bg"
                 )
 

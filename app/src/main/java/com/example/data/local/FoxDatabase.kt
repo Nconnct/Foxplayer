@@ -84,6 +84,12 @@ interface MediaItemDao {
     @Query("UPDATE media_items SET resumePositionMs = :posMs, durationMs = :durMs, lastWatchedAt = :watchedAt WHERE id = :itemId")
     suspend fun updateWatchProgress(itemId: Long, posMs: Long, durMs: Long, watchedAt: Long)
 
+    @Query("SELECT * FROM media_items WHERE mediaType = 'movie' AND isUnsorted = 0 AND (posterUrl IS NULL OR posterUrl = '')")
+    suspend fun getMoviesNeedingArtwork(): List<MediaItemEntity>
+
+    @Query("SELECT * FROM media_items WHERE seriesId = :seriesId AND (backdropUrl IS NULL OR backdropUrl = '' OR episodeTitle IS NULL)")
+    suspend fun getEpisodesNeedingStills(seriesId: Long): List<MediaItemEntity>
+
     @Query("DELETE FROM media_items WHERE id = :itemId")
     suspend fun deleteById(itemId: Long)
 
@@ -176,7 +182,7 @@ interface MediaServerDao {
         ScanFolderEntity::class,
         MediaServerEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class FoxDatabase : RoomDatabase() {
@@ -187,4 +193,20 @@ abstract class FoxDatabase : RoomDatabase() {
     abstract fun matchCacheDao(): MatchCacheDao
     abstract fun scanFolderDao(): ScanFolderDao
     abstract fun mediaServerDao(): MediaServerDao
+
+    companion object {
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE series ADD COLUMN country TEXT")
+                db.execSQL("ALTER TABLE series ADD COLUMN releaseDate TEXT")
+                db.execSQL("ALTER TABLE series ADD COLUMN certification TEXT")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN country TEXT")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN releaseDate TEXT")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN certification TEXT")
+                db.execSQL("ALTER TABLE match_cache ADD COLUMN country TEXT")
+                db.execSQL("ALTER TABLE match_cache ADD COLUMN releaseDate TEXT")
+                db.execSQL("ALTER TABLE match_cache ADD COLUMN certification TEXT")
+            }
+        }
+    }
 }

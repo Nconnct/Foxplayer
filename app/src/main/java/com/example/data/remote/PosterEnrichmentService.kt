@@ -7,11 +7,21 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "PosterEnrichment"
+
+data class EpisodeMetadata(
+    val season: Int,
+    val episode: Int,
+    val title: String?,
+    val overview: String?,
+    val stillUrl: String?
+)
 
 data class EnrichedArtwork(
     val canonicalTitle: String,
@@ -21,14 +31,28 @@ data class EnrichedArtwork(
     val genres: String?,
     val year: Int?,
     val rating: Double?,
-    val providerId: String?
+    val country: String? = null,
+    val releaseDate: String? = null,
+    val certification: String? = null,
+    val providerId: String? = null,
+    val episodeMap: Map<Pair<Int, Int>, EpisodeMetadata> = emptyMap()
 )
 
 class PosterEnrichmentService {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(14, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val req = chain.request().newBuilder()
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                )
+                .header("Accept", "application/json")
+                .build()
+            chain.proceed(req)
+        }
         .build()
 
     suspend fun lookupArtwork(
@@ -39,31 +63,92 @@ class PosterEnrichmentService {
     ): EnrichedArtwork? = withContext(Dispatchers.IO) {
         if (title.isBlank()) return@withContext null
 
-        // 1. If user provided an optional TMDB key in Settings, prefer TMDB first for movies & TV
+        // 1. Optional user-configured TMDB key gives richest posters, backdrops & episode stills
         if (tmdbApiKey.isNotBlank() && mediaType != "anime") {
             fetchFromTmdb(title, mediaType, year, tmdbApiKey)?.let { return@withContext it }
         }
 
-        // 2. For Anime, AniList GraphQL gives accurate seasons (e.g., Solo Leveling S2) without an API key
+        // 2. Anime -> AniList GraphQL (official cover + widescreen banner + genres + score)
         if (mediaType == "anime") {
-            fetchFromAniList(title)?.let { return@withContext it }
+            fetchFromAniList(title)?.let { ani ->
+                // Supplement missing still frames from TVmaze if available
+                val tvSupplement = fetchFromTvMaze(title)
+                return@withContext if (tvSupplement != null) {
+                    ani.copy(
+                        episodeMap = tvSupplement.episodeMap,
+                        releaseDate = ani.releaseDate ?: tvSupplement.releaseDate,
+                        certification = ani.certification ?: tvSupplement.certification
+                    )
+                } else {
+                    ani
+                }
+            }
         }
 
-        // 3. For TV / Web Series, keyless TVmaze API returns official high-res posters and summaries
+        // 3. TV / Web Series -> TVmaze (portrait poster + widescreen background + full episode stills!)
         if (mediaType == "show") {
-            fetchFromTvMaze(title)?.let { return@withContext it }
+            val tvMaze = fetchFromTvMaze(title)
+            if (tvMaze != null && !tvMaze.posterUrl.isNullOrBlank()) {
+                return@withContext tvMaze
+            }
+            // If TVmaze missed or lacked art, try IMDb Suggestion API
+            fetchFromImdbSuggestion(title, wantSeries = true, year = year)?.let { imdb ->
+                return@withContext if (tvMaze != null) {
+                    tvMaze.copy(
+                        posterUrl = imdb.posterUrl ?: tvMaze.posterUrl,
+                        backdropUrl = tvMaze.backdropUrl ?: imdb.backdropUrl ?: imdb.posterUrl
+                    )
+                } else {
+                    imdb
+                }
+            }
+            if (tvMaze != null) return@withContext tvMaze
         }
 
-        // 4. For Movies without TMDB key, keyless iTunes Search API returns official theatrical movie posters
+        // 4. Movies -> IMDb Public Suggestion API first (official theatrical posters worldwide), then iTunes, then Wikipedia
         if (mediaType == "movie") {
-            fetchFromItunesMovies(title, year)?.let { return@withContext it }
+            val imdb = fetchFromImdbSuggestion(title, wantSeries = false, year = year)
+            val itunes = fetchFromItunesMovies(title, year)
+            if (imdb != null && !imdb.posterUrl.isNullOrBlank()) {
+                return@withContext imdb.copy(
+                    overview = imdb.overview ?: itunes?.overview,
+                    genres = imdb.genres ?: itunes?.genres,
+                    certification = imdb.certification ?: itunes?.certification,
+                    country = imdb.country ?: itunes?.country,
+                    releaseDate = imdb.releaseDate ?: itunes?.releaseDate
+                )
+            }
+            if (itunes != null) return@withContext itunes
         }
 
-        // 5. Cross-fallback (AniList also catches animated films; TVmaze catches misclassified series)
+        // 5. Cross-provider fallbacks
+        fetchFromImdbSuggestion(title, wantSeries = mediaType != "movie", year = year)
+            ?.let { return@withContext it }
+
         if (mediaType != "anime") {
             fetchFromAniList(title)?.let { return@withContext it }
         }
+
+        fetchFromWikipediaSummary(title)?.let { return@withContext it }
+
         null
+    }
+
+    suspend fun fetchSeasonEpisodes(
+        providerId: String?,
+        season: Int,
+        tmdbApiKey: String
+    ): Map<Pair<Int, Int>, EpisodeMetadata> = withContext(Dispatchers.IO) {
+        if (providerId.isNullOrBlank()) return@withContext emptyMap()
+        if (providerId.startsWith("tvmaze:")) {
+            val id = providerId.removePrefix("tvmaze:").toIntOrNull() ?: return@withContext emptyMap()
+            return@withContext fetchTvMazeEpisodesById(id)
+        }
+        if (providerId.startsWith("tmdb:") && tmdbApiKey.isNotBlank()) {
+            val id = providerId.removePrefix("tmdb:").toIntOrNull() ?: return@withContext emptyMap()
+            return@withContext fetchTmdbSeasonEpisodes(id, season, tmdbApiKey)
+        }
+        emptyMap()
     }
 
     private fun fetchFromTmdb(
@@ -80,17 +165,9 @@ class PosterEnrichmentService {
                 mediaType == "movie" -> "&year=$year"
                 else -> "&first_air_date_year=$year"
             }
-            val isBearer = apiKey.trim().length > 40
-            val url = if (isBearer) {
-                "https://api.themoviedb.org/3/$endpoint?query=$encoded$yearParam&include_adult=false"
-            } else {
-                "https://api.themoviedb.org/3/$endpoint?api_key=${apiKey.trim()}&query=$encoded$yearParam&include_adult=false"
-            }
-            val reqBuilder = Request.Builder().url(url).get()
-            if (isBearer) {
-                reqBuilder.header("Authorization", "Bearer ${apiKey.trim()}")
-            }
-            client.newCall(reqBuilder.build()).execute().use { resp ->
+            val url = buildTmdbUrl(endpoint, "query=$encoded$yearParam&include_adult=false", apiKey)
+            val req = buildTmdbRequest(url, apiKey)
+            client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
                 val body = resp.body?.string().orEmpty()
                 val results = JSONObject(body).optJSONArray("results") ?: return null
@@ -103,15 +180,26 @@ class PosterEnrichmentService {
                 val parsedYear = dateStr.take(4).toIntOrNull() ?: year
                 val tmdbId = first.optInt("id")
 
+                val details = fetchTmdbDetails(tmdbId, mediaType, apiKey)
+                val episodeMap = if (mediaType != "movie") {
+                    val seasonToFetch = details.latestSeason.coerceAtLeast(1)
+                    fetchTmdbSeasonEpisodes(tmdbId, 1, apiKey) +
+                        if (seasonToFetch > 1) fetchTmdbSeasonEpisodes(tmdbId, seasonToFetch, apiKey) else emptyMap()
+                } else emptyMap()
+
                 EnrichedArtwork(
                     canonicalTitle = resolvedTitle,
                     posterUrl = posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
                     backdropUrl = backdropPath?.let { "https://image.tmdb.org/t/p/w1280$it" },
                     overview = first.optString("overview").takeIf { it.isNotBlank() },
-                    genres = null,
+                    genres = details.genres,
                     year = parsedYear,
                     rating = first.optDouble("vote_average").takeIf { !it.isNaN() && it > 0.0 },
-                    providerId = "tmdb:$tmdbId"
+                    country = details.country,
+                    releaseDate = formatIsoDate(dateStr),
+                    certification = details.certification,
+                    providerId = "tmdb:$tmdbId",
+                    episodeMap = episodeMap
                 )
             }
         } catch (e: Exception) {
@@ -120,45 +208,312 @@ class PosterEnrichmentService {
         }
     }
 
+    private data class TmdbExtraDetails(
+        val genres: String? = null,
+        val country: String? = null,
+        val certification: String? = null,
+        val latestSeason: Int = 1
+    )
+
+    private fun fetchTmdbDetails(tmdbId: Int, mediaType: String, apiKey: String): TmdbExtraDetails {
+        return try {
+            val typePath = if (mediaType == "movie") "movie" else "tv"
+            val append = if (mediaType == "movie") "release_dates" else "content_ratings"
+            val url = buildTmdbUrl("$typePath/$tmdbId", "append_to_response=$append", apiKey)
+            client.newCall(buildTmdbRequest(url, apiKey)).execute().use { resp ->
+                if (!resp.isSuccessful) return TmdbExtraDetails()
+                val json = JSONObject(resp.body?.string().orEmpty())
+                val genresArr = json.optJSONArray("genres")
+                val genres = if (genresArr != null && genresArr.length() > 0) {
+                    (0 until minOf(2, genresArr.length())).mapNotNull {
+                        genresArr.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotBlank() }
+                    }.joinToString(",")
+                } else null
+                val country = json.optJSONArray("production_countries")
+                    ?.optJSONObject(0)
+                    ?.optString("name")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: json.optJSONArray("origin_country")?.optString(0)?.takeIf { it.isNotBlank() }
+
+                val cert = if (mediaType == "movie") {
+                    val rels = json.optJSONObject("release_dates")?.optJSONArray("results")
+                    extractUsCertification(rels, isMovie = true)
+                } else {
+                    val ratings = json.optJSONObject("content_ratings")?.optJSONArray("results")
+                    extractUsCertification(ratings, isMovie = false)
+                }
+                val numSeasons = json.optInt("number_of_seasons", 1).coerceAtLeast(1)
+                TmdbExtraDetails(genres = genres, country = country, certification = cert, latestSeason = numSeasons)
+            }
+        } catch (_: Exception) {
+            TmdbExtraDetails()
+        }
+    }
+
+    private fun extractUsCertification(arr: JSONArray?, isMovie: Boolean): String? {
+        if (arr == null) return null
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            if (obj.optString("iso_3166_1").equals("US", ignoreCase = true)) {
+                return if (isMovie) {
+                    obj.optJSONArray("release_dates")?.optJSONObject(0)?.optString("certification")?.takeIf { it.isNotBlank() }
+                } else {
+                    obj.optString("rating").takeIf { it.isNotBlank() }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun fetchTmdbSeasonEpisodes(
+        tmdbId: Int,
+        season: Int,
+        apiKey: String
+    ): Map<Pair<Int, Int>, EpisodeMetadata> {
+        return try {
+            val url = buildTmdbUrl("tv/$tmdbId/season/$season", "", apiKey)
+            client.newCall(buildTmdbRequest(url, apiKey)).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyMap()
+                val json = JSONObject(resp.body?.string().orEmpty())
+                val eps = json.optJSONArray("episodes") ?: return emptyMap()
+                val map = mutableMapOf<Pair<Int, Int>, EpisodeMetadata>()
+                for (i in 0 until eps.length()) {
+                    val ep = eps.optJSONObject(i) ?: continue
+                    val epNum = ep.optInt("episode_number", 0)
+                    if (epNum <= 0) continue
+                    val still = ep.optString("still_path").takeIf { it.isNotBlank() && it != "null" }
+                        ?.let { "https://image.tmdb.org/t/p/w780$it" }
+                    map[season to epNum] = EpisodeMetadata(
+                        season = season,
+                        episode = epNum,
+                        title = ep.optString("name").takeIf { it.isNotBlank() },
+                        overview = ep.optString("overview").takeIf { it.isNotBlank() },
+                        stillUrl = still
+                    )
+                }
+                map
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun buildTmdbUrl(path: String, query: String, apiKey: String): String {
+        val isBearer = apiKey.trim().length > 40
+        val sep = if (query.isBlank()) "" else "$query&"
+        return if (isBearer) {
+            "https://api.themoviedb.org/3/$path?$query".trimEnd('?')
+        } else {
+            "https://api.themoviedb.org/3/$path?${sep}api_key=${apiKey.trim()}"
+        }
+    }
+
+    private fun buildTmdbRequest(url: String, apiKey: String): Request {
+        val builder = Request.Builder().url(url).get()
+        if (apiKey.trim().length > 40) {
+            builder.header("Authorization", "Bearer ${apiKey.trim()}")
+        }
+        return builder.build()
+    }
+
     private fun fetchFromTvMaze(title: String): EnrichedArtwork? {
         return try {
             val encoded = URLEncoder.encode(title, "UTF-8")
             val request = Request.Builder()
-                .url("https://api.tvmaze.com/singlesearch/shows?q=$encoded")
+                .url("https://api.tvmaze.com/singlesearch/shows?q=$encoded&embed[]=episodes&embed[]=images")
                 .get()
                 .build()
             client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) return null
                 val json = JSONObject(resp.body?.string().orEmpty())
-                val imageObj = json.optJSONObject("image")
-                val poster = imageObj?.optString("original")?.takeIf { it.isNotBlank() }
-                    ?: imageObj?.optString("medium")?.takeIf { it.isNotBlank() }
-                val rawSummary = json.optString("summary", "")
-                    .replace(Regex("<[^>]*>"), "")
-                    .trim()
-                val genresArr = json.optJSONArray("genres")
-                val genres = if (genresArr != null && genresArr.length() > 0) {
-                    (0 until genresArr.length()).joinToString(", ") { genresArr.getString(it) }
-                } else null
-                val ratingObj = json.optJSONObject("rating")
-                val rating = ratingObj?.optDouble("average")?.takeIf { !it.isNaN() && it > 0.0 }
-                val year = json.optString("premiered").take(4).toIntOrNull()
-                val id = json.optInt("id")
-
-                EnrichedArtwork(
-                    canonicalTitle = json.optString("name", title),
-                    posterUrl = poster,
-                    backdropUrl = poster,
-                    overview = rawSummary.takeIf { it.isNotBlank() },
-                    genres = genres,
-                    year = year,
-                    rating = rating,
-                    providerId = "tvmaze:$id"
-                )
+                parseTvMazeShowJson(json, fallbackTitle = title)
             }
         } catch (e: Exception) {
             Log.w(TAG, "TVmaze lookup failed for $title", e)
             null
+        }
+    }
+
+    private fun fetchTvMazeEpisodesById(showId: Int): Map<Pair<Int, Int>, EpisodeMetadata> {
+        return try {
+            val request = Request.Builder()
+                .url("https://api.tvmaze.com/shows/$showId/episodes")
+                .get()
+                .build()
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyMap()
+                val arr = JSONArray(resp.body?.string().orEmpty())
+                parseTvMazeEpisodesArray(arr)
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    internal fun parseTvMazeShowJson(json: JSONObject, fallbackTitle: String): EnrichedArtwork {
+        val imageObj = json.optJSONObject("image")
+        val poster = imageObj?.optString("original")?.takeIf { it.isNotBlank() }
+            ?: imageObj?.optString("medium")?.takeIf { it.isNotBlank() }
+
+        val embedded = json.optJSONObject("_embedded")
+        val imagesArr = embedded?.optJSONArray("images")
+        var backdropUrl: String? = null
+        if (imagesArr != null) {
+            for (i in 0 until imagesArr.length()) {
+                val img = imagesArr.optJSONObject(i) ?: continue
+                val imgType = img.optString("type")
+                if (imgType == "background" || imgType == "banner") {
+                    val orig = img.optJSONObject("resolutions")?.optJSONObject("original")?.optString("url")
+                    if (!orig.isNullOrBlank()) {
+                        backdropUrl = orig
+                        if (imgType == "background") break
+                    }
+                }
+            }
+        }
+
+        val rawSummary = json.optString("summary", "")
+            .replace(Regex("<[^>]*>"), "")
+            .trim()
+        val genresArr = json.optJSONArray("genres")
+        val genres = if (genresArr != null && genresArr.length() > 0) {
+            (0 until minOf(2, genresArr.length())).joinToString(",") { genresArr.getString(it) }
+        } else null
+        val ratingObj = json.optJSONObject("rating")
+        val rating = ratingObj?.optDouble("average")?.takeIf { !it.isNaN() && it > 0.0 }
+        val premieredRaw = json.optString("premiered")
+        val year = premieredRaw.take(4).toIntOrNull()
+        val country = json.optJSONObject("network")?.optJSONObject("country")?.optString("name")
+            ?.takeIf { it.isNotBlank() }
+            ?: json.optJSONObject("webChannel")?.optJSONObject("country")?.optString("name")
+                ?.takeIf { it.isNotBlank() }
+        val id = json.optInt("id")
+        val epMap = parseTvMazeEpisodesArray(embedded?.optJSONArray("episodes"))
+
+        return EnrichedArtwork(
+            canonicalTitle = json.optString("name", fallbackTitle),
+            posterUrl = poster,
+            backdropUrl = backdropUrl ?: poster,
+            overview = rawSummary.takeIf { it.isNotBlank() },
+            genres = genres,
+            year = year,
+            rating = rating,
+            country = country,
+            releaseDate = formatIsoDate(premieredRaw),
+            certification = if (genres?.contains("Crime", true) == true || genres?.contains("Horror", true) == true) "TV-MA" else "TV-14",
+            providerId = "tvmaze:$id",
+            episodeMap = epMap
+        )
+    }
+
+    private fun parseTvMazeEpisodesArray(arr: JSONArray?): Map<Pair<Int, Int>, EpisodeMetadata> {
+        if (arr == null) return emptyMap()
+        val map = mutableMapOf<Pair<Int, Int>, EpisodeMetadata>()
+        for (i in 0 until arr.length()) {
+            val ep = arr.optJSONObject(i) ?: continue
+            val s = ep.optInt("season", 0)
+            val n = ep.optInt("number", 0)
+            if (s < 0 || n <= 0) continue
+            val imgObj = ep.optJSONObject("image")
+            val still = imgObj?.optString("original")?.takeIf { it.isNotBlank() }
+                ?: imgObj?.optString("medium")?.takeIf { it.isNotBlank() }
+            val summary = ep.optString("summary", "")
+                .replace(Regex("<[^>]*>"), "")
+                .trim()
+                .takeIf { it.isNotBlank() }
+            map[s to n] = EpisodeMetadata(
+                season = s,
+                episode = n,
+                title = ep.optString("name").takeIf { it.isNotBlank() },
+                overview = summary,
+                stillUrl = still
+            )
+        }
+        return map
+    }
+
+    private fun fetchFromImdbSuggestion(
+        title: String,
+        wantSeries: Boolean,
+        year: Int?
+    ): EnrichedArtwork? {
+        return try {
+            val clean = title.trim()
+            if (clean.isEmpty()) return null
+            val firstChar = clean.firstOrNull { it.isLetterOrDigit() }?.lowercaseChar() ?: 'x'
+            val encoded = URLEncoder.encode(clean.lowercase(Locale.ROOT), "UTF-8").replace("+", "%20")
+            val url = "https://v3.sg.media-imdb.com/suggestion/$firstChar/$encoded.json"
+            val request = Request.Builder().url(url).get().build()
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val json = JSONObject(resp.body?.string().orEmpty())
+                parseImdbSuggestionJson(json, fallbackTitle = clean, wantSeries = wantSeries, year = year)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "IMDb suggestion lookup failed for $title", e)
+            null
+        }
+    }
+
+    internal fun parseImdbSuggestionJson(
+        json: JSONObject,
+        fallbackTitle: String,
+        wantSeries: Boolean,
+        year: Int?
+    ): EnrichedArtwork? {
+        val list = json.optJSONArray("d") ?: return null
+        if (list.length() == 0) return null
+
+        var best: JSONObject? = null
+        var bestScore = Int.MIN_VALUE
+
+        for (i in 0 until list.length()) {
+            val candidate = list.optJSONObject(i) ?: continue
+            val imgUrl = candidate.optJSONObject("i")?.optString("imageUrl")
+            if (imgUrl.isNullOrBlank()) continue
+            val qid = candidate.optString("qid").lowercase(Locale.ROOT)
+            val isSeries = qid.contains("tv") || qid.contains("series") || qid.contains("mini")
+            val isMovie = qid == "movie" || qid == "tvmovie" || qid == "video"
+
+            var score = 10 - i
+            if (wantSeries && isSeries) score += 20
+            if (!wantSeries && isMovie) score += 20
+            val candYear = candidate.optInt("y", 0)
+            if (year != null && candYear == year) score += 15
+            val candTitle = candidate.optString("l")
+            if (candTitle.equals(fallbackTitle, ignoreCase = true)) score += 18
+
+            if (score > bestScore) {
+                bestScore = score
+                best = candidate
+            }
+        }
+
+        val chosen = best ?: return null
+        val rawImageUrl = chosen.optJSONObject("i")?.optString("imageUrl")?.takeIf { it.isNotBlank() } ?: return null
+        val hiResPoster = upgradeImdbImageResolution(rawImageUrl)
+        val candYear = chosen.optInt("y", 0).takeIf { it in 1900..2099 } ?: year
+        val imdbId = chosen.optString("id").takeIf { it.isNotBlank() }
+
+        return EnrichedArtwork(
+            canonicalTitle = chosen.optString("l", fallbackTitle),
+            posterUrl = hiResPoster,
+            backdropUrl = hiResPoster,
+            overview = null,
+            genres = null,
+            year = candYear,
+            rating = null,
+            providerId = imdbId?.let { "imdb:$it" }
+        )
+    }
+
+    private fun upgradeImdbImageResolution(url: String): String {
+        // IMDb CDN supports clean width scaling with ._V1_FMjpg_UX1000_.jpg
+        val idx = url.indexOf("._V1_")
+        return if (idx > 0) {
+            url.substring(0, idx) + "._V1_FMjpg_UX1000_.jpg"
+        } else {
+            url
         }
     }
 
@@ -175,6 +530,7 @@ class PosterEnrichmentService {
                     genres
                     seasonYear
                     averageScore
+                    countryOfOrigin
                   }
                 }
             """.trimIndent()
@@ -203,10 +559,18 @@ class PosterEnrichmentService {
                     .takeIf { it.isNotBlank() && it != "null" }
                 val genresArr = media.optJSONArray("genres")
                 val genres = if (genresArr != null && genresArr.length() > 0) {
-                    (0 until minOf(3, genresArr.length())).joinToString(", ") { genresArr.getString(it) }
+                    (0 until minOf(2, genresArr.length())).joinToString(",") { genresArr.getString(it) }
                 } else null
                 val score = media.optDouble("averageScore").takeIf { !it.isNaN() && it > 0 }?.div(10.0)
                 val year = media.optInt("seasonYear").takeIf { it > 1950 }
+                val origin = media.optString("countryOfOrigin").let {
+                    when (it.uppercase(Locale.ROOT)) {
+                        "JP" -> "Japan"
+                        "KR" -> "South Korea"
+                        "CN" -> "China"
+                        else -> "Japan"
+                    }
+                }
                 val id = media.optInt("id")
 
                 EnrichedArtwork(
@@ -217,6 +581,8 @@ class PosterEnrichmentService {
                     genres = genres,
                     year = year,
                     rating = score,
+                    country = origin,
+                    certification = "TV-14",
                     providerId = "anilist:$id"
                 )
             }
@@ -230,7 +596,7 @@ class PosterEnrichmentService {
         return try {
             val encoded = URLEncoder.encode(title, "UTF-8")
             val request = Request.Builder()
-                .url("https://itunes.apple.com/search?term=$encoded&media=movie&entity=movie&limit=5")
+                .url("https://itunes.apple.com/search?term=$encoded&media=movie&entity=movie&limit=6")
                 .get()
                 .build()
             client.newCall(request).execute().use { resp ->
@@ -249,13 +615,17 @@ class PosterEnrichmentService {
                         }
                     }
                 }
+                // Use reliable square upscale (1000x1000bb) so Apple CDN never returns 404 on portrait crops
                 val artwork = best.optString("artworkUrl100")
                     .takeIf { it.isNotBlank() }
-                    ?.replace("100x100bb", "600x900bb")
+                    ?.replace("100x100bb", "1000x1000bb")
                 val resolvedTitle = best.optString("trackName", title)
                 val desc = best.optString("longDescription").ifBlank { best.optString("shortDescription") }
                 val genre = best.optString("primaryGenreName").takeIf { it.isNotBlank() }
-                val rYear = best.optString("releaseDate").take(4).toIntOrNull() ?: year
+                val rawDate = best.optString("releaseDate").take(10)
+                val rYear = rawDate.take(4).toIntOrNull() ?: year
+                val advisory = best.optString("contentAdvisoryRating").takeIf { it.isNotBlank() }
+                val country = best.optString("country").let { if (it == "USA") "United States" else it.takeIf { c -> c.isNotBlank() } }
                 val trackId = best.optLong("trackId")
 
                 EnrichedArtwork(
@@ -266,6 +636,9 @@ class PosterEnrichmentService {
                     genres = genre,
                     year = rYear,
                     rating = null,
+                    country = country,
+                    releaseDate = formatIsoDate(rawDate),
+                    certification = advisory,
                     providerId = "itunes:$trackId"
                 )
             }
@@ -273,5 +646,45 @@ class PosterEnrichmentService {
             Log.w(TAG, "iTunes movie lookup failed for $title", e)
             null
         }
+    }
+
+    private fun fetchFromWikipediaSummary(title: String): EnrichedArtwork? {
+        return try {
+            val encoded = URLEncoder.encode(title.trim().replace(" ", "_"), "UTF-8")
+            val request = Request.Builder()
+                .url("https://en.wikipedia.org/api/rest_v1/page/summary/$encoded")
+                .get()
+                .build()
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val json = JSONObject(resp.body?.string().orEmpty())
+                val origImg = json.optJSONObject("originalimage")?.optString("source")?.takeIf { it.isNotBlank() }
+                    ?: json.optJSONObject("thumbnail")?.optString("source")?.takeIf { it.isNotBlank() }
+                    ?: return null
+                val extract = json.optString("extract").takeIf { it.isNotBlank() }
+                EnrichedArtwork(
+                    canonicalTitle = json.optString("title", title),
+                    posterUrl = origImg,
+                    backdropUrl = origImg,
+                    overview = extract,
+                    genres = null,
+                    year = null,
+                    rating = null,
+                    providerId = "wiki:${json.optInt("pageid")}"
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    internal fun formatIsoDate(raw: String?): String? {
+        if (raw.isNullOrBlank() || raw.length < 10) return null
+        val parts = raw.take(10).split("-")
+        if (parts.size != 3) return null
+        val y = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        val d = parts[2].toIntOrNull() ?: return null
+        return "$m/$d/$y"
     }
 }

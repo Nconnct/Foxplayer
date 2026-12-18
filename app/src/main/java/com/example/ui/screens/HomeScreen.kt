@@ -29,9 +29,11 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,7 +59,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.DuplicateDisplayMode
 import com.example.data.local.MediaItemWithFiles
@@ -89,6 +94,7 @@ import com.example.ui.viewmodel.IdentifyUiState
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
+    onFocusContent: (titleSeed: String?, artworkUrl: String?) -> Unit = { _, _ -> },
     onAddFolderClick: () -> Unit,
     onPickVideosClick: () -> Unit,
     onRescanClick: () -> Unit,
@@ -119,26 +125,34 @@ fun HomeScreen(
     var showServerTypeMenu by remember { mutableStateOf(false) }
     var pendingServerType by remember { mutableStateOf<MediaServerType?>(null) }
 
-    val ambientPosterUrl = remember(uiState.continueWatching, uiState.series, uiState.movies) {
-        uiState.continueWatching.firstOrNull()?.item?.posterUrl
-            ?: uiState.series.firstOrNull()?.series?.posterUrl
-            ?: uiState.movies.firstOrNull()?.item?.posterUrl
+    var spotlightKey by remember { mutableStateOf<String?>(null) }
+    var spotlightTitle by remember { mutableStateOf<String?>(null) }
+    var spotlightUrl by remember { mutableStateOf<String?>(null) }
+
+    val defaultAmbientPosterUrl = remember(uiState.continueWatching, uiState.series, uiState.movies) {
+        uiState.continueWatching.firstOrNull()?.let { it.item.backdropUrl ?: it.item.posterUrl ?: it.series?.posterUrl }
+            ?: uiState.series.firstOrNull()?.let { it.series.backdropUrl ?: it.series.posterUrl }
+            ?: uiState.movies.firstOrNull()?.let { it.item.backdropUrl ?: it.item.posterUrl }
     }
 
     val showVersionPill = uiState.settings.duplicateMode == DuplicateDisplayMode.CLEAN_PILL
 
     val foxColors = FoxTheme.colors
+    val palette = FoxTheme.mediaPalette
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(foxColors.backdropBase)
+            .background(palette.backdropDeep)
     ) {
-        // Blurry ambient background behind both Setup & Populated Home screens
-        AmbientBlurryBackdrop(posterUrl = ambientPosterUrl)
+        // PlayStation-OS blurry ambient background synced to currently focused content
+        AmbientBlurryBackdrop(
+            posterUrl = spotlightUrl ?: defaultAmbientPosterUrl,
+            mediaPalette = palette
+        )
 
         if (uiState.isEmpty) {
-            // Setup / Empty Home Screen (matches Screenshot 1)
+            // Setup / Empty Home Screen
             SetupEmptyHomeContent(
                 isScanning = uiState.isScanning,
                 scanProgress = uiState.scanProgress,
@@ -152,10 +166,17 @@ fun HomeScreen(
                 onAddFolderClick = onAddFolderClick
             )
         } else {
-            // Clean Blurry Populated Home Screen (matches Screenshot 2)
+            // PlayStation-OS Clean Blurry Populated Home Screen
             PopulatedBlurryHomeContent(
                 uiState = uiState,
                 showVersionPill = showVersionPill,
+                focusedKey = spotlightKey,
+                onFocusEntry = { key, title, artUrl ->
+                    spotlightKey = key
+                    spotlightTitle = title
+                    spotlightUrl = artUrl
+                    onFocusContent(title, artUrl)
+                },
                 unsortedExpanded = unsortedExpanded,
                 onToggleUnsorted = { unsortedExpanded = !unsortedExpanded },
                 showMoreMenu = showMoreMenu,
@@ -450,6 +471,8 @@ private fun FrostedCircleIconButton(
 private fun PopulatedBlurryHomeContent(
     uiState: HomeUiState,
     showVersionPill: Boolean,
+    focusedKey: String?,
+    onFocusEntry: (key: String, title: String, artUrl: String?) -> Unit,
     unsortedExpanded: Boolean,
     onToggleUnsorted: () -> Unit,
     showMoreMenu: Boolean,
@@ -466,6 +489,9 @@ private fun PopulatedBlurryHomeContent(
     onOpenIdentifyDialog: (MediaItemWithFiles) -> Unit,
     onClearIdentifyState: () -> Unit
 ) {
+    val palette = FoxTheme.mediaPalette
+    val foxColors = FoxTheme.colors
+
     // Combine recently added entries cleanly
     val recentEntries = remember(uiState.series, uiState.movies) {
         buildList {
@@ -494,6 +520,69 @@ private fun PopulatedBlurryHomeContent(
             .take(12)
     }
 
+    // Active spotlight entry for PlayStation-OS hero showcase
+    val activeSpotlight = remember(focusedKey, recentEntries, uiState.series, uiState.movies) {
+        recentEntries.firstOrNull { it.key == focusedKey }
+            ?: uiState.series.firstOrNull()?.let { RecentShelfEntry.SeriesEntry(it, it.series.createdAt) }
+            ?: uiState.movies.firstOrNull()?.let { RecentShelfEntry.MovieEntry(it, it.item.id * 1000L) }
+    }
+
+    val recentRowState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val seriesRowState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val moviesRowState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+    // Scrolling through horizontal shelves updates the PlayStation-OS ambient theme dynamically
+    androidx.compose.runtime.LaunchedEffect(recentRowState, recentEntries) {
+        androidx.compose.runtime.snapshotFlow {
+            recentRowState.isScrollInProgress to recentRowState.firstVisibleItemIndex
+        }.collect { (scrolling, idx) ->
+            if (scrolling && idx in recentEntries.indices) {
+                when (val entry = recentEntries[idx]) {
+                    is RecentShelfEntry.SeriesEntry -> onFocusEntry(
+                        entry.key,
+                        entry.series.series.canonicalTitle,
+                        entry.series.series.backdropUrl ?: entry.series.series.posterUrl
+                    )
+                    is RecentShelfEntry.MovieEntry -> onFocusEntry(
+                        entry.key,
+                        entry.movie.item.displayTitle,
+                        entry.movie.item.backdropUrl ?: entry.movie.item.posterUrl
+                    )
+                }
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(seriesRowState, uiState.series) {
+        androidx.compose.runtime.snapshotFlow {
+            seriesRowState.isScrollInProgress to seriesRowState.firstVisibleItemIndex
+        }.collect { (scrolling, idx) ->
+            if (scrolling && idx in uiState.series.indices) {
+                val s = uiState.series[idx]
+                onFocusEntry(
+                    "rs_${s.series.id}",
+                    s.series.canonicalTitle,
+                    s.series.backdropUrl ?: s.series.posterUrl
+                )
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(moviesRowState, uiState.movies) {
+        androidx.compose.runtime.snapshotFlow {
+            moviesRowState.isScrollInProgress to moviesRowState.firstVisibleItemIndex
+        }.collect { (scrolling, idx) ->
+            if (scrolling && idx in uiState.movies.indices) {
+                val m = uiState.movies[idx]
+                onFocusEntry(
+                    "rm_${m.item.id}",
+                    m.item.displayTitle,
+                    m.item.backdropUrl ?: m.item.posterUrl
+                )
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -503,7 +592,6 @@ private fun PopulatedBlurryHomeContent(
     ) {
         // Clean Top Floating Bar ([FoxPlay Logo + Files] ... [Search] [...])
         item {
-            val foxColors = FoxTheme.colors
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -518,7 +606,8 @@ private fun PopulatedBlurryHomeContent(
                         .clickable(onClick = onOpenFiles)
                         .testTag("home_files_pill"),
                     shape = RoundedCornerShape(50),
-                    tintColor = foxColors.glassTintElevated
+                    tintColor = if (foxColors.isDark) palette.cardTint else foxColors.glassTintElevated,
+                    accentGlow = palette.accentColor
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 5.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
@@ -551,7 +640,7 @@ private fun PopulatedBlurryHomeContent(
                         DropdownMenu(
                             expanded = showMoreMenu,
                             onDismissRequest = { onShowMoreMenu(false) },
-                            containerColor = foxColors.dialogSurface
+                            containerColor = if (foxColors.isDark) palette.backdropDeep else foxColors.dialogSurface
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Add Storage / Server", color = foxColors.textPrimary) },
@@ -568,6 +657,34 @@ private fun PopulatedBlurryHomeContent(
                         }
                     }
                 }
+            }
+        }
+
+        // PlayStation-OS Featured Spotlight Card mirroring focused movie/series palette
+        if (activeSpotlight != null) {
+            item {
+                PlayStationSpotlightCard(
+                    entry = activeSpotlight,
+                    onPlay = {
+                        when (activeSpotlight) {
+                            is RecentShelfEntry.SeriesEntry -> {
+                                val firstEp = activeSpotlight.series.episodes
+                                    .sortedWith(compareBy({ it.item.season ?: 1 }, { it.item.episodeStart ?: 1 }))
+                                    .firstOrNull()
+                                if (firstEp != null) onPlayMediaItem(firstEp.item.id)
+                                else onOpenSeriesDetail(activeSpotlight.series.series.id)
+                            }
+                            is RecentShelfEntry.MovieEntry -> onPlayMediaItem(activeSpotlight.movie.item.id)
+                        }
+                    },
+                    onOpenDetail = {
+                        when (activeSpotlight) {
+                            is RecentShelfEntry.SeriesEntry -> onOpenSeriesDetail(activeSpotlight.series.series.id)
+                            is RecentShelfEntry.MovieEntry -> onOpenMovieDetail(activeSpotlight.movie.item.id)
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             }
         }
 
@@ -625,15 +742,23 @@ private fun PopulatedBlurryHomeContent(
                             posterUrl = media.item.backdropUrl ?: media.item.posterUrl ?: media.series?.posterUrl,
                             progressFraction = frac,
                             remainingText = "${remMins}m left",
+                            progressAccent = palette.accentColor,
                             testTag = "continue_card_${media.item.id}",
-                            onPlayClick = { onPlayMediaItem(media.item.id) }
+                            onPlayClick = {
+                                onFocusEntry(
+                                    if (media.series != null) "rs_${media.series.id}" else "rm_${media.item.id}",
+                                    media.series?.canonicalTitle ?: media.item.displayTitle,
+                                    media.item.backdropUrl ?: media.item.posterUrl ?: media.series?.posterUrl
+                                )
+                                onPlayMediaItem(media.item.id)
+                            }
                         )
                     }
                 }
             }
         }
 
-        // Recently Added (Screenshot 2)
+        // Recently Added (with PlayStation-OS horizontal scroll color sync)
         if (recentEntries.isNotEmpty()) {
             item {
                 CleanSectionHeader(
@@ -643,6 +768,7 @@ private fun PopulatedBlurryHomeContent(
                 )
                 Spacer(Modifier.height(10.dp))
                 LazyRow(
+                    state = recentRowState,
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -659,9 +785,18 @@ private fun PopulatedBlurryHomeContent(
                                     rating = s.series.rating,
                                     versionCount = maxVars,
                                     showVersionPill = showVersionPill,
+                                    isSelected = focusedKey == entry.key,
+                                    selectedAccent = palette.accentColor,
                                     cardWidth = 118.dp,
                                     testTag = "recent_series_${s.series.id}",
-                                    onClick = { onOpenSeriesDetail(s.series.id) }
+                                    onClick = {
+                                        onFocusEntry(
+                                            entry.key,
+                                            s.series.canonicalTitle,
+                                            s.series.backdropUrl ?: s.series.posterUrl
+                                        )
+                                        onOpenSeriesDetail(s.series.id)
+                                    }
                                 )
                             }
                             is RecentShelfEntry.MovieEntry -> {
@@ -673,9 +808,18 @@ private fun PopulatedBlurryHomeContent(
                                     rating = m.item.rating,
                                     versionCount = m.variantCount,
                                     showVersionPill = showVersionPill,
+                                    isSelected = focusedKey == entry.key,
+                                    selectedAccent = palette.accentColor,
                                     cardWidth = 118.dp,
                                     testTag = "recent_movie_${m.item.id}",
-                                    onClick = { onOpenMovieDetail(m.item.id) }
+                                    onClick = {
+                                        onFocusEntry(
+                                            entry.key,
+                                            m.item.displayTitle,
+                                            m.item.backdropUrl ?: m.item.posterUrl
+                                        )
+                                        onOpenMovieDetail(m.item.id)
+                                    }
                                 )
                             }
                         }
@@ -684,7 +828,7 @@ private fun PopulatedBlurryHomeContent(
             }
         }
 
-        // TV Shows & Anime (Screenshot 2)
+        // TV Shows & Anime
         if (uiState.series.isNotEmpty()) {
             item {
                 CleanSectionHeader(
@@ -694,12 +838,14 @@ private fun PopulatedBlurryHomeContent(
                 )
                 Spacer(Modifier.height(10.dp))
                 LazyRow(
+                    state = seriesRowState,
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(uiState.series, key = { it.series.id }) { s ->
                         val seasonsCount = s.episodes.map { it.item.season ?: 1 }.distinct().size
                         val maxVars = s.episodes.maxOfOrNull { it.variantCount } ?: 1
+                        val key = "rs_${s.series.id}"
                         PosterCard(
                             title = s.series.canonicalTitle,
                             posterUrl = s.series.posterUrl,
@@ -707,9 +853,18 @@ private fun PopulatedBlurryHomeContent(
                             rating = s.series.rating,
                             versionCount = maxVars,
                             showVersionPill = showVersionPill,
+                            isSelected = focusedKey == key,
+                            selectedAccent = palette.accentColor,
                             cardWidth = 118.dp,
                             testTag = "series_poster_${s.series.id}",
-                            onClick = { onOpenSeriesDetail(s.series.id) }
+                            onClick = {
+                                onFocusEntry(
+                                    key,
+                                    s.series.canonicalTitle,
+                                    s.series.backdropUrl ?: s.series.posterUrl
+                                )
+                                onOpenSeriesDetail(s.series.id)
+                            }
                         )
                     }
                 }
@@ -726,10 +881,12 @@ private fun PopulatedBlurryHomeContent(
                 )
                 Spacer(Modifier.height(10.dp))
                 LazyRow(
+                    state = moviesRowState,
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(uiState.movies, key = { it.item.id }) { m ->
+                        val key = "rm_${m.item.id}"
                         PosterCard(
                             title = m.item.displayTitle,
                             posterUrl = m.item.posterUrl,
@@ -737,16 +894,25 @@ private fun PopulatedBlurryHomeContent(
                             rating = m.item.rating,
                             versionCount = m.variantCount,
                             showVersionPill = showVersionPill,
+                            isSelected = focusedKey == key,
+                            selectedAccent = palette.accentColor,
                             cardWidth = 118.dp,
                             testTag = "movie_poster_${m.item.id}",
-                            onClick = { onOpenMovieDetail(m.item.id) }
+                            onClick = {
+                                onFocusEntry(
+                                    key,
+                                    m.item.displayTitle,
+                                    m.item.backdropUrl ?: m.item.posterUrl
+                                )
+                                onOpenMovieDetail(m.item.id)
+                            }
                         )
                     }
                 }
             }
         }
 
-        // Unwatched (Screenshot 2)
+        // Unwatched
         val totalUnwatched = unwatchedSeries.size + unwatchedMovies.size
         if (totalUnwatched > 0) {
             item {
@@ -771,7 +937,14 @@ private fun PopulatedBlurryHomeContent(
                             showVersionPill = showVersionPill,
                             cardWidth = 118.dp,
                             testTag = "unwatched_series_${s.series.id}",
-                            onClick = { onOpenSeriesDetail(s.series.id) }
+                            onClick = {
+                                onFocusEntry(
+                                    "rs_${s.series.id}",
+                                    s.series.canonicalTitle,
+                                    s.series.backdropUrl ?: s.series.posterUrl
+                                )
+                                onOpenSeriesDetail(s.series.id)
+                            }
                         )
                     }
                     items(unwatchedMovies, key = { "uw_m_${it.item.id}" }) { m ->
@@ -784,14 +957,21 @@ private fun PopulatedBlurryHomeContent(
                             showVersionPill = showVersionPill,
                             cardWidth = 118.dp,
                             testTag = "unwatched_movie_${m.item.id}",
-                            onClick = { onOpenMovieDetail(m.item.id) }
+                            onClick = {
+                                onFocusEntry(
+                                    "rm_${m.item.id}",
+                                    m.item.displayTitle,
+                                    m.item.backdropUrl ?: m.item.posterUrl
+                                )
+                                onOpenMovieDetail(m.item.id)
+                            }
                         )
                     }
                 }
             }
         }
 
-        // Genres (Screenshot 2 bottom)
+        // Genres
         if (genresList.isNotEmpty()) {
             item {
                 CleanSectionHeader(
@@ -805,13 +985,14 @@ private fun PopulatedBlurryHomeContent(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(genresList, key = { it }) { genre ->
-                        val foxColors = FoxTheme.colors
                         FluidGlassCard(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onOpenSearch(genre) },
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            tintColor = if (foxColors.isDark) palette.cardTint else foxColors.glassTint,
+                            accentGlow = palette.accentColor
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
@@ -933,6 +1114,206 @@ private fun PopulatedBlurryHomeContent(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayStationSpotlightCard(
+    entry: RecentShelfEntry,
+    onPlay: () -> Unit,
+    onOpenDetail: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = FoxTheme.mediaPalette
+    val title: String
+    val artUrl: String?
+    val rating: Double?
+    val metaLine: String
+
+    when (entry) {
+        is RecentShelfEntry.SeriesEntry -> {
+            val s = entry.series.series
+            val epCount = entry.series.episodes.size
+            title = s.canonicalTitle
+            artUrl = s.backdropUrl ?: s.posterUrl
+            rating = s.rating
+            metaLine = listOfNotNull(
+                s.year?.toString(),
+                s.genres?.split(",")?.take(2)?.joinToString(" · ") { it.trim() },
+                "$epCount Ep${if (epCount == 1) "" else "s"}"
+            ).joinToString("  •  ")
+        }
+        is RecentShelfEntry.MovieEntry -> {
+            val m = entry.movie
+            title = m.item.displayTitle
+            artUrl = m.item.backdropUrl ?: m.item.posterUrl
+            rating = m.item.rating
+            metaLine = listOfNotNull(
+                m.item.year?.toString(),
+                m.item.genres?.split(",")?.take(2)?.joinToString(" · ") { it.trim() },
+                m.primaryFile?.resolutionTag
+            ).joinToString("  •  ")
+        }
+    }
+
+    FluidGlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(212.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onOpenDetail)
+            .testTag("home_spotlight_card"),
+        shape = RoundedCornerShape(22.dp),
+        tintColor = palette.cardTint,
+        accentGlow = palette.accentColor,
+        highlightAlpha = 0.34f,
+        elevation = 14.dp
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (!artUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = artUrl,
+                    contentDescription = "$title spotlight",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                com.example.ui.components.GeneratedCinemaPosterPlaceholder(title = title)
+            }
+
+            // Atmospheric palette gradient wash linking key art seamlessly to the OS background
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.42f to palette.backdropSurface.copy(alpha = 0.56f),
+                            1.0f to palette.backdropDeep.copy(alpha = 0.94f)
+                        )
+                    )
+            )
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (rating != null && rating > 0.0) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = palette.accentColor.copy(alpha = 0.28f),
+                            border = BorderStroke(0.8.dp, palette.accentColor.copy(alpha = 0.72f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Star,
+                                    contentDescription = null,
+                                    tint = FoxAmber,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = String.format(java.util.Locale.US, "%.1f", rating),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                    if (metaLine.isNotBlank()) {
+                        Text(
+                            text = metaLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onPlay)
+                            .testTag("home_spotlight_play"),
+                        shape = RoundedCornerShape(50),
+                        color = palette.pillFill
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                tint = palette.onPillFill,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Play",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.onPillFill
+                            )
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onOpenDetail),
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.16f),
+                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.30f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Details",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White
+                            )
                         }
                     }
                 }

@@ -16,11 +16,13 @@ import com.example.data.local.SeriesWithItems
 import com.example.data.local.SettingsDataStore
 import com.example.data.local.UserOverrideEntity
 import com.example.data.remote.EnrichedArtwork
+import com.example.data.remote.EpisodeMetadata
 import com.example.data.remote.MediaServerClient
 import com.example.data.remote.MediaServerType
 import com.example.data.remote.PosterEnrichmentService
 import com.example.data.scanner.SafMediaScanner
 import com.example.data.scanner.ScannedVideoFile
+import com.example.data.scanner.VideoFrameThumbnailer
 import com.example.domain.parser.Deduplicator
 import com.example.domain.parser.FuzzySeriesMatcher
 import com.example.domain.parser.MediaParser
@@ -43,6 +45,7 @@ data class ScanProgress(
 class LibraryRepository(
     private val db: FoxDatabase,
     private val scanner: SafMediaScanner,
+    private val thumbnailer: VideoFrameThumbnailer,
     private val aiRepo: AiRecognitionRepository,
     private val posterService: PosterEnrichmentService,
     private val serverClient: MediaServerClient,
@@ -178,15 +181,19 @@ class LibraryRepository(
         val validParsed = parsed.filter { it.status == ParseStatus.PARSED }
         val unsortedParsed = parsed.filter { it.status == ParseStatus.UNSORTED }
 
-        // Save Unsorted clips safely to Needs Review shelf
+        // Save Unsorted clips safely to Needs Review shelf (with real video frame still)
         for (u in unsortedParsed) {
             val key = "unsorted:${u.partialHash.ifBlank { u.uriString.hashCode().toString() }}"
             val existingItem = itemDao.getByCanonicalKey(key)
+            val extractedThumb = existingItem?.posterUrl
+                ?: thumbnailer.getOrExtractFrameUri(u.uriString, key)
             val itemId = existingItem?.id ?: itemDao.insertMediaItem(
                 MediaItemEntity(
                     mediaType = "movie",
                     canonicalKey = key,
                     displayTitle = u.fileName.substringBeforeLast('.'),
+                    posterUrl = extractedThumb,
+                    backdropUrl = extractedThumb,
                     isUnsorted = true
                 )
             )
@@ -201,6 +208,7 @@ class LibraryRepository(
 
         // Cluster-First, Lookup-Once cache per series slug and per movie key
         val seriesLookupResults = mutableMapOf<String, Long?>()
+        val seriesEpisodeMaps = mutableMapOf<Long, Map<Pair<Int, Int>, EpisodeMetadata>>()
         val totalGroups = logicalGroups.size
 
         logicalGroups.forEachIndexed { idx, group ->
@@ -223,6 +231,9 @@ class LibraryRepository(
             var resolvedOverview: String? = null
             var resolvedGenres: String? = null
             var resolvedRating: Double? = null
+            var resolvedCountry: String? = null
+            var resolvedReleaseDate: String? = null
+            var resolvedCertification: String? = null
             var resolvedEpisodeTitle: String? = null
             var resolvedProviderId: String? = null
             var aiRecognized = false
@@ -238,6 +249,9 @@ class LibraryRepository(
                             resolvedOverview = s.overview
                             resolvedGenres = s.genres
                             resolvedRating = s.rating
+                            resolvedCountry = s.country
+                            resolvedReleaseDate = s.releaseDate
+                            resolvedCertification = s.certification
                             resolvedYear = s.year ?: resolvedYear
                             resolvedProviderId = s.providerId
                             val sePart = group.displayTitle.substringAfter(" • ", "")
@@ -256,6 +270,9 @@ class LibraryRepository(
                         resolvedOverview = existingSeries.overview
                         resolvedGenres = existingSeries.genres
                         resolvedRating = existingSeries.rating
+                        resolvedCountry = existingSeries.country
+                        resolvedReleaseDate = existingSeries.releaseDate
+                        resolvedCertification = existingSeries.certification
                         resolvedYear = existingSeries.year ?: resolvedYear
                         resolvedProviderId = existingSeries.providerId
                     } else {
@@ -286,6 +303,9 @@ class LibraryRepository(
                                 genres = matchInfo.genres,
                                 year = matchInfo.year ?: group.year,
                                 rating = matchInfo.rating,
+                                country = matchInfo.country,
+                                releaseDate = matchInfo.releaseDate,
+                                certification = matchInfo.certification,
                                 providerId = matchInfo.providerId
                             )
                         )
@@ -297,9 +317,15 @@ class LibraryRepository(
                                     overview = matchInfo.overview ?: existingByAiSlug.overview,
                                     genres = matchInfo.genres ?: existingByAiSlug.genres,
                                     rating = matchInfo.rating ?: existingByAiSlug.rating,
+                                    country = matchInfo.country ?: existingByAiSlug.country,
+                                    releaseDate = matchInfo.releaseDate ?: existingByAiSlug.releaseDate,
+                                    certification = matchInfo.certification ?: existingByAiSlug.certification,
                                     providerId = matchInfo.providerId ?: existingByAiSlug.providerId
                                 )
                             )
+                        }
+                        if (matchInfo.episodeMap.isNotEmpty()) {
+                            seriesEpisodeMaps[seriesId] = matchInfo.episodeMap
                         }
                         seriesLookupResults[slug] = seriesId
                         resolvedSeriesId = seriesId
@@ -308,6 +334,9 @@ class LibraryRepository(
                         resolvedOverview = matchInfo.overview
                         resolvedGenres = matchInfo.genres
                         resolvedRating = matchInfo.rating
+                        resolvedCountry = matchInfo.country
+                        resolvedReleaseDate = matchInfo.releaseDate
+                        resolvedCertification = matchInfo.certification
                         resolvedYear = matchInfo.year ?: group.year
                         resolvedEpisodeTitle = matchInfo.episodeTitle
                         resolvedProviderId = matchInfo.providerId
@@ -315,6 +344,33 @@ class LibraryRepository(
                         if (sePart.isNotBlank()) {
                             resolvedDisplayTitle = "${matchInfo.canonicalTitle} • $sePart"
                         }
+                    }
+                }
+
+                // Match specific episode metadata & still frame if available
+                val epKey = (group.season ?: 1) to (group.episodeStart ?: 1)
+                val epMap = resolvedSeriesId?.let { sid ->
+                    seriesEpisodeMaps[sid] ?: posterService.fetchSeasonEpisodes(
+                        providerId = resolvedProviderId,
+                        season = group.season ?: 1,
+                        tmdbApiKey = settings.tmdbApiKey
+                    ).also { fetched ->
+                        if (fetched.isNotEmpty()) seriesEpisodeMaps[sid] = fetched
+                    }
+                }.orEmpty()
+                val epMeta = epMap[epKey]
+                if (epMeta != null) {
+                    resolvedEpisodeTitle = epMeta.title ?: resolvedEpisodeTitle
+                    if (!epMeta.overview.isNullOrBlank()) resolvedOverview = epMeta.overview
+                    if (!epMeta.stillUrl.isNullOrBlank()) resolvedBackdrop = epMeta.stillUrl
+                } else {
+                    // Extract real video frame still for this episode when provider still isn't available
+                    val extractedStill = thumbnailer.getOrExtractFrameUri(
+                        sourceUri = repVariant.uriString,
+                        cacheKey = group.canonicalKey
+                    )
+                    if (extractedStill != null) {
+                        resolvedBackdrop = extractedStill
                     }
                 }
             } else {
@@ -327,6 +383,9 @@ class LibraryRepository(
                     resolvedOverview = existingItem.overview
                     resolvedGenres = existingItem.genres
                     resolvedRating = existingItem.rating
+                    resolvedCountry = existingItem.country
+                    resolvedReleaseDate = existingItem.releaseDate
+                    resolvedCertification = existingItem.certification
                     resolvedYear = existingItem.year
                     resolvedProviderId = existingItem.providerId
                     aiRecognized = existingItem.aiRecognized
@@ -349,11 +408,17 @@ class LibraryRepository(
                         repVariant.partNumber?.let { append(" Part $it") }
                         group.edition?.let { append(" ($it)") }
                     }
-                    resolvedPoster = matchInfo.posterUrl
-                    resolvedBackdrop = matchInfo.backdropUrl
+                    val localFrameFallback = if (matchInfo.posterUrl == null) {
+                        thumbnailer.getOrExtractFrameUri(repVariant.uriString, group.canonicalKey)
+                    } else null
+                    resolvedPoster = matchInfo.posterUrl ?: localFrameFallback
+                    resolvedBackdrop = matchInfo.backdropUrl ?: matchInfo.posterUrl ?: localFrameFallback
                     resolvedOverview = matchInfo.overview
                     resolvedGenres = matchInfo.genres
                     resolvedRating = matchInfo.rating
+                    resolvedCountry = matchInfo.country
+                    resolvedReleaseDate = matchInfo.releaseDate
+                    resolvedCertification = matchInfo.certification
                     resolvedYear = matchInfo.year ?: group.year
                     resolvedProviderId = matchInfo.providerId
                 }
@@ -371,6 +436,9 @@ class LibraryRepository(
                         overview = resolvedOverview ?: existingLogical.overview,
                         genres = resolvedGenres ?: existingLogical.genres,
                         rating = resolvedRating ?: existingLogical.rating,
+                        country = resolvedCountry ?: existingLogical.country,
+                        releaseDate = resolvedReleaseDate ?: existingLogical.releaseDate,
+                        certification = resolvedCertification ?: existingLogical.certification,
                         year = resolvedYear ?: existingLogical.year,
                         aiRecognized = aiRecognized || existingLogical.aiRecognized,
                         providerId = resolvedProviderId ?: existingLogical.providerId,
@@ -396,6 +464,9 @@ class LibraryRepository(
                         overview = resolvedOverview,
                         genres = resolvedGenres,
                         rating = resolvedRating,
+                        country = resolvedCountry,
+                        releaseDate = resolvedReleaseDate,
+                        certification = resolvedCertification,
                         aiRecognized = aiRecognized,
                         providerId = resolvedProviderId,
                         isUnsorted = false
@@ -432,8 +503,12 @@ class LibraryRepository(
         val overview: String?,
         val genres: String?,
         val rating: Double?,
+        val country: String?,
+        val releaseDate: String?,
+        val certification: String?,
         val episodeTitle: String?,
         val providerId: String?,
+        val episodeMap: Map<Pair<Int, Int>, EpisodeMetadata> = emptyMap(),
         val aiRecognized: Boolean,
         val aiError: String? = null
     )
@@ -464,6 +539,9 @@ class LibraryRepository(
                     overview = cached.overview,
                     genres = cached.genres,
                     rating = cached.rating,
+                    country = cached.country,
+                    releaseDate = cached.releaseDate,
+                    certification = cached.certification,
                     episodeTitle = null,
                     providerId = cached.providerId,
                     aiRecognized = true
@@ -496,7 +574,7 @@ class LibraryRepository(
                     canonicalTitle = ai.canonicalTitle
                     resolvedType = ai.mediaType
                     resolvedYear = ai.releaseYear ?: yearHint
-                    if (ai.genres.isNotEmpty()) genres = ai.genres.joinToString(", ")
+                    if (ai.genres.isNotEmpty()) genres = ai.genres.joinToString(",")
                     if (ai.synopsis.isNotBlank()) overview = ai.synopsis
                     episodeTitle = ai.episodeTitle
                     posterQuery = ai.posterSearchQuery.ifBlank { ai.canonicalTitle }
@@ -508,7 +586,7 @@ class LibraryRepository(
             }
         }
 
-        // Enrich with original poster from TMDB (if key present) or keyless TVmaze / AniList / iTunes
+        // Enrich with original poster from TMDB (if key present), TVmaze, IMDb Suggestions, AniList, iTunes, Wikipedia
         val artwork: EnrichedArtwork? = posterService.lookupArtwork(
             title = posterQuery,
             mediaType = resolvedType,
@@ -523,6 +601,9 @@ class LibraryRepository(
         val finalGenres = artwork?.genres ?: genres
         val finalYear = artwork?.year ?: resolvedYear
         val finalRating = artwork?.rating
+        val finalCountry = artwork?.country
+        val finalReleaseDate = artwork?.releaseDate
+        val finalCertification = artwork?.certification
         val finalProviderId = artwork?.providerId
 
         if (finalPoster != null || aiRecognized) {
@@ -537,6 +618,9 @@ class LibraryRepository(
                     overview = finalOverview,
                     genres = finalGenres,
                     rating = finalRating,
+                    country = finalCountry,
+                    releaseDate = finalReleaseDate,
+                    certification = finalCertification,
                     providerId = finalProviderId,
                     confidence = if (aiRecognized) 0.94 else 0.80
                 )
@@ -552,8 +636,12 @@ class LibraryRepository(
             overview = finalOverview,
             genres = finalGenres,
             rating = finalRating,
+            country = finalCountry,
+            releaseDate = finalReleaseDate,
+            certification = finalCertification,
             episodeTitle = episodeTitle,
             providerId = finalProviderId,
+            episodeMap = artwork?.episodeMap.orEmpty(),
             aiRecognized = aiRecognized,
             aiError = aiError
         )
@@ -590,18 +678,28 @@ class LibraryRepository(
 
         val finalTitle = artwork?.canonicalTitle?.takeIf { it.isNotBlank() } ?: ai.canonicalTitle
         val finalPoster = artwork?.posterUrl ?: itemWithFiles.item.posterUrl
-        val finalBackdrop = artwork?.backdropUrl ?: finalPoster
-        val finalOverview = artwork?.overview ?: ai.synopsis.takeIf { it.isNotBlank() } ?: itemWithFiles.item.overview
-        val finalGenres = artwork?.genres ?: ai.genres.takeIf { it.isNotEmpty() }?.joinToString(", ")
+        var finalBackdrop = artwork?.backdropUrl ?: finalPoster
+        var finalOverview = artwork?.overview ?: ai.synopsis.takeIf { it.isNotBlank() } ?: itemWithFiles.item.overview
+        val finalGenres = artwork?.genres ?: ai.genres.takeIf { it.isNotEmpty() }?.joinToString(",")
         val finalYear = artwork?.year ?: ai.releaseYear ?: itemWithFiles.item.year
         val finalRating = artwork?.rating ?: itemWithFiles.item.rating
+        val finalCountry = artwork?.country ?: itemWithFiles.item.country
+        val finalReleaseDate = artwork?.releaseDate ?: itemWithFiles.item.releaseDate
+        val finalCertification = artwork?.certification ?: itemWithFiles.item.certification
 
         var seriesId = itemWithFiles.item.seriesId
         val isEpisodic = ai.mediaType == "show" || ai.mediaType == "anime"
         val resolvedSeason = ai.season ?: itemWithFiles.item.season ?: if (isEpisodic) 1 else null
         val resolvedEp = ai.episodeNumber ?: itemWithFiles.item.episodeStart ?: if (isEpisodic) 1 else null
+        var resolvedEpTitle = ai.episodeTitle ?: itemWithFiles.item.episodeTitle
 
         if (isEpisodic) {
+            val epMeta = artwork?.episodeMap?.get((resolvedSeason ?: 1) to (resolvedEp ?: 1))
+            if (epMeta != null) {
+                resolvedEpTitle = epMeta.title ?: resolvedEpTitle
+                if (!epMeta.overview.isNullOrBlank()) finalOverview = epMeta.overview
+                if (!epMeta.stillUrl.isNullOrBlank()) finalBackdrop = epMeta.stillUrl
+            }
             val slug = MediaParser.toSlug(finalTitle)
             val existingSeries = seriesDao.getBySlug(slug)
             seriesId = if (existingSeries != null) {
@@ -610,11 +708,14 @@ class LibraryRepository(
                         canonicalTitle = finalTitle,
                         mediaType = ai.mediaType,
                         posterUrl = finalPoster ?: existingSeries.posterUrl,
-                        backdropUrl = finalBackdrop ?: existingSeries.backdropUrl,
-                        overview = finalOverview ?: existingSeries.overview,
+                        backdropUrl = artwork?.backdropUrl ?: finalBackdrop ?: existingSeries.backdropUrl,
+                        overview = artwork?.overview ?: existingSeries.overview,
                         genres = finalGenres ?: existingSeries.genres,
                         year = finalYear ?: existingSeries.year,
                         rating = finalRating ?: existingSeries.rating,
+                        country = finalCountry ?: existingSeries.country,
+                        releaseDate = finalReleaseDate ?: existingSeries.releaseDate,
+                        certification = finalCertification ?: existingSeries.certification,
                         providerId = artwork?.providerId ?: existingSeries.providerId
                     )
                 )
@@ -626,11 +727,14 @@ class LibraryRepository(
                         canonicalTitle = finalTitle,
                         mediaType = ai.mediaType,
                         posterUrl = finalPoster,
-                        backdropUrl = finalBackdrop,
-                        overview = finalOverview,
+                        backdropUrl = artwork?.backdropUrl ?: finalBackdrop,
+                        overview = artwork?.overview ?: finalOverview,
                         genres = finalGenres,
                         year = finalYear,
                         rating = finalRating,
+                        country = finalCountry,
+                        releaseDate = finalReleaseDate,
+                        certification = finalCertification,
                         providerId = artwork?.providerId
                     )
                 )
@@ -651,12 +755,15 @@ class LibraryRepository(
                 episodeStart = resolvedEp,
                 year = finalYear,
                 displayTitle = displayTitle,
-                episodeTitle = ai.episodeTitle ?: itemWithFiles.item.episodeTitle,
+                episodeTitle = resolvedEpTitle,
                 posterUrl = finalPoster,
                 backdropUrl = finalBackdrop,
                 overview = finalOverview,
                 genres = finalGenres,
                 rating = finalRating,
+                country = finalCountry,
+                releaseDate = finalReleaseDate,
+                certification = finalCertification,
                 isUnsorted = false,
                 aiRecognized = true,
                 providerId = artwork?.providerId ?: itemWithFiles.item.providerId
@@ -666,10 +773,91 @@ class LibraryRepository(
         Result.success(displayTitle)
     }
 
+    /**
+     * Automatically upgrades existing series, movies, and episode stills in the database if
+     * poster URLs or 16:9 episode frames are missing (e.g., after upgrading or initial offline scan).
+     */
+    suspend fun enrichMissingArtworkBackground() = withContext(Dispatchers.IO) {
+        val tmdbKey = settingsDataStore.settingsFlow.first().tmdbApiKey
+        val allSeries = seriesDao.observeAllSeriesWithEpisodes().first()
+        for (sw in allSeries) {
+            val s = sw.series
+            val needsSeriesArt = s.posterUrl.isNullOrBlank() || s.country.isNullOrBlank()
+            val needsEpisodeStills = sw.episodes.any { it.item.backdropUrl.isNullOrBlank() }
+            if (!needsSeriesArt && !needsEpisodeStills) continue
+
+            val art = posterService.lookupArtwork(s.canonicalTitle, s.mediaType, s.year, tmdbKey)
+            if (art != null) {
+                seriesDao.updateSeries(
+                    s.copy(
+                        posterUrl = art.posterUrl ?: s.posterUrl,
+                        backdropUrl = art.backdropUrl ?: s.backdropUrl,
+                        overview = art.overview ?: s.overview,
+                        genres = art.genres ?: s.genres,
+                        rating = art.rating ?: s.rating,
+                        country = art.country ?: s.country,
+                        releaseDate = art.releaseDate ?: s.releaseDate,
+                        certification = art.certification ?: s.certification,
+                        providerId = art.providerId ?: s.providerId
+                    )
+                )
+            }
+            val epMap = art?.episodeMap ?: emptyMap()
+            for (ep in sw.episodes) {
+                if (!ep.item.backdropUrl.isNullOrBlank() && !ep.item.episodeTitle.isNullOrBlank()) continue
+                val key = (ep.item.season ?: 1) to (ep.item.episodeStart ?: 1)
+                val meta = epMap[key]
+                val still = meta?.stillUrl
+                    ?: ep.item.backdropUrl
+                    ?: ep.primaryFile?.sourcePath?.let {
+                        thumbnailer.getOrExtractFrameUri(it, ep.item.canonicalKey)
+                    }
+                if (still != null || meta != null) {
+                    itemDao.updateMediaItem(
+                        ep.item.copy(
+                            episodeTitle = meta?.title ?: ep.item.episodeTitle,
+                            overview = meta?.overview ?: ep.item.overview,
+                            backdropUrl = still ?: ep.item.backdropUrl,
+                            posterUrl = art?.posterUrl ?: ep.item.posterUrl
+                        )
+                    )
+                }
+            }
+        }
+
+        val moviesNeedingArt = itemDao.getMoviesNeedingArtwork()
+        for (m in moviesNeedingArt) {
+            val fullItem = itemDao.getItemWithFiles(m.id) ?: continue
+            val cleanQuery = m.displayTitle.substringBefore(" (").substringBefore(" Part ").trim()
+            val art = posterService.lookupArtwork(cleanQuery, "movie", m.year, tmdbKey)
+            val fallbackFrame = if (art?.posterUrl == null) {
+                fullItem.primaryFile?.sourcePath?.let {
+                    thumbnailer.getOrExtractFrameUri(it, m.canonicalKey)
+                }
+            } else null
+            if (art?.posterUrl != null || fallbackFrame != null) {
+                itemDao.updateMediaItem(
+                    m.copy(
+                        posterUrl = art?.posterUrl ?: fallbackFrame ?: m.posterUrl,
+                        backdropUrl = art?.backdropUrl ?: art?.posterUrl ?: fallbackFrame ?: m.backdropUrl,
+                        overview = art?.overview ?: m.overview,
+                        genres = art?.genres ?: m.genres,
+                        rating = art?.rating ?: m.rating,
+                        country = art?.country ?: m.country,
+                        releaseDate = art?.releaseDate ?: m.releaseDate,
+                        certification = art?.certification ?: m.certification,
+                        providerId = art?.providerId ?: m.providerId
+                    )
+                )
+            }
+        }
+    }
+
     suspend fun refreshAllPosters(tmdbApiKey: String): Int = withContext(Dispatchers.IO) {
         var updated = 0
-        val allSeries = seriesDao.observeAllSeries().first()
-        for (s in allSeries) {
+        val allSeries = seriesDao.observeAllSeriesWithEpisodes().first()
+        for (sw in allSeries) {
+            val s = sw.series
             val art = posterService.lookupArtwork(s.canonicalTitle, s.mediaType, s.year, tmdbApiKey)
             if (art?.posterUrl != null) {
                 seriesDao.updateSeries(
@@ -679,24 +867,53 @@ class LibraryRepository(
                         overview = art.overview ?: s.overview,
                         genres = art.genres ?: s.genres,
                         rating = art.rating ?: s.rating,
+                        country = art.country ?: s.country,
+                        releaseDate = art.releaseDate ?: s.releaseDate,
+                        certification = art.certification ?: s.certification,
                         providerId = art.providerId ?: s.providerId
                     )
                 )
                 updated++
             }
+            for (ep in sw.episodes) {
+                val key = (ep.item.season ?: 1) to (ep.item.episodeStart ?: 1)
+                val meta = art?.episodeMap?.get(key)
+                val still = meta?.stillUrl ?: ep.primaryFile?.sourcePath?.let {
+                    thumbnailer.getOrExtractFrameUri(it, ep.item.canonicalKey)
+                }
+                if (still != null || meta != null) {
+                    itemDao.updateMediaItem(
+                        ep.item.copy(
+                            episodeTitle = meta?.title ?: ep.item.episodeTitle,
+                            overview = meta?.overview ?: ep.item.overview,
+                            backdropUrl = still ?: ep.item.backdropUrl,
+                            posterUrl = art?.posterUrl ?: ep.item.posterUrl
+                        )
+                    )
+                }
+            }
         }
         val moviesList = itemDao.observeMovies().first()
         for (m in moviesList) {
-            val art = posterService.lookupArtwork(m.item.displayTitle, "movie", m.item.year, tmdbApiKey)
-            if (art?.posterUrl != null) {
+            val cleanQuery = m.item.displayTitle.substringBefore(" (").substringBefore(" Part ").trim()
+            val art = posterService.lookupArtwork(cleanQuery, "movie", m.item.year, tmdbApiKey)
+            val fallbackFrame = if (art?.posterUrl == null) {
+                m.primaryFile?.sourcePath?.let {
+                    thumbnailer.getOrExtractFrameUri(it, m.item.canonicalKey)
+                }
+            } else null
+            if (art?.posterUrl != null || fallbackFrame != null) {
                 itemDao.updateMediaItem(
                     m.item.copy(
-                        posterUrl = art.posterUrl,
-                        backdropUrl = art.backdropUrl ?: m.item.backdropUrl,
-                        overview = art.overview ?: m.item.overview,
-                        genres = art.genres ?: m.item.genres,
-                        rating = art.rating ?: m.item.rating,
-                        providerId = art.providerId ?: m.item.providerId
+                        posterUrl = art?.posterUrl ?: fallbackFrame ?: m.item.posterUrl,
+                        backdropUrl = art?.backdropUrl ?: art?.posterUrl ?: fallbackFrame ?: m.item.backdropUrl,
+                        overview = art?.overview ?: m.item.overview,
+                        genres = art?.genres ?: m.item.genres,
+                        rating = art?.rating ?: m.item.rating,
+                        country = art?.country ?: m.item.country,
+                        releaseDate = art?.releaseDate ?: m.item.releaseDate,
+                        certification = art?.certification ?: m.item.certification,
+                        providerId = art?.providerId ?: m.item.providerId
                     )
                 )
                 updated++

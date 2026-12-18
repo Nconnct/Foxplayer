@@ -9,6 +9,7 @@ import com.example.data.remote.MediaServerClient
 import com.example.data.remote.PosterEnrichmentService
 import com.example.data.repository.LibraryRepository
 import com.example.data.scanner.SafMediaScanner
+import com.example.data.scanner.VideoFrameThumbnailer
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -18,7 +19,10 @@ class AppContainer(context: Context) {
             appContext,
             FoxDatabase::class.java,
             "foxplayer.db"
-        ).fallbackToDestructiveMigration(dropAllTables = true).build()
+        )
+            .addMigrations(FoxDatabase.MIGRATION_2_3)
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
     }
 
     val settingsDataStore: SettingsDataStore by lazy {
@@ -27,6 +31,10 @@ class AppContainer(context: Context) {
 
     val scanner: SafMediaScanner by lazy {
         SafMediaScanner(appContext)
+    }
+
+    val thumbnailer: VideoFrameThumbnailer by lazy {
+        VideoFrameThumbnailer(appContext)
     }
 
     val aiRepository: AiRecognitionRepository by lazy {
@@ -45,6 +53,7 @@ class AppContainer(context: Context) {
         LibraryRepository(
             db = database,
             scanner = scanner,
+            thumbnailer = thumbnailer,
             aiRepo = aiRepository,
             posterService = posterService,
             serverClient = mediaServerClient,

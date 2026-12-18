@@ -19,35 +19,38 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.ui.theme.FoxTheme
-import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.MediaPalette
 
 /**
- * Clean, softly blurred ambient cinema backdrop used across Home, Setup, Files, Servers, Search,
- * Cleanup, and Settings. Adapts smoothly between Obsidian Dark and Pearl Light themes.
+ * PlayStation-OS style softly blurred ambient cinema backdrop.
+ * Dynamically morphs its base color wash, glowing radial orbs, and vertical scrim to match
+ * the selected movie or series palette while adapting cleanly between Dark and Light modes.
  */
 @Composable
 fun AmbientBlurryBackdrop(
     posterUrl: String? = null,
+    mediaPalette: MediaPalette? = null,
     modifier: Modifier = Modifier
 ) {
     val foxColors = FoxTheme.colors
+    val palette = mediaPalette ?: FoxTheme.mediaPalette
     val isDark = foxColors.isDark
 
     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier
             .fillMaxSize()
-            .blur(60.dp)
-            .alpha(if (isDark) 0.55f else 0.22f)
+            .blur(64.dp)
+            .alpha(if (isDark) 0.50f else 0.24f)
     } else {
         Modifier
             .fillMaxSize()
-            .alpha(if (isDark) 0.24f else 0.11f)
+            .alpha(if (isDark) 0.24f else 0.12f)
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(foxColors.backdropBase)
+            .background(palette.backdropSurface)
     ) {
         if (!posterUrl.isNullOrBlank()) {
             AsyncImage(
@@ -65,50 +68,50 @@ fun AmbientBlurryBackdrop(
             )
         }
 
-        // Soft diffused radial ambient cinema orbs
+        // Dynamic radial PlayStation-OS ambient light orbs derived from the focused artwork
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        if (isDark) Color(0x456A531E) else Color(0x36FFD1B8),
+                        palette.accentColor.copy(alpha = if (isDark) 0.28f else 0.20f),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.25f, size.height * 0.28f),
-                    radius = size.width * 0.78f
+                    center = Offset(size.width * 0.22f, size.height * 0.24f),
+                    radius = size.width * 0.85f
                 ),
-                center = Offset(size.width * 0.25f, size.height * 0.28f),
-                radius = size.width * 0.78f
+                center = Offset(size.width * 0.22f, size.height * 0.24f),
+                radius = size.width * 0.85f
             )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        if (isDark) Color(0x40541418) else Color(0x28DCE6FF),
+                        palette.secondaryOrb.copy(alpha = if (isDark) 0.24f else 0.18f),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.75f, size.height * 0.56f),
-                    radius = size.width * 0.74f
+                    center = Offset(size.width * 0.78f, size.height * 0.56f),
+                    radius = size.width * 0.80f
                 ),
-                center = Offset(size.width * 0.75f, size.height * 0.56f),
-                radius = size.width * 0.74f
+                center = Offset(size.width * 0.78f, size.height * 0.56f),
+                radius = size.width * 0.80f
             )
         }
 
-        // Smooth frosted scrim for crisp poster & text legibility
+        // Smooth atmospheric gradient tying artwork into the extracted content surface color
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     if (isDark) {
                         Brush.verticalGradient(
-                            0.0f to ObsidianBg.copy(alpha = 0.60f),
-                            0.45f to Color(0x9A121216),
-                            1.0f to ObsidianBg.copy(alpha = 0.90f)
+                            0.0f to palette.backdropSurface.copy(alpha = 0.42f),
+                            0.42f to palette.backdropSurface.copy(alpha = 0.76f),
+                            1.0f to palette.backdropDeep.copy(alpha = 0.94f)
                         )
                     } else {
                         Brush.verticalGradient(
-                            0.0f to foxColors.backdropBase.copy(alpha = 0.68f),
-                            0.45f to Color(0xB8F5F7FC),
-                            1.0f to foxColors.backdropBase.copy(alpha = 0.92f)
+                            0.0f to palette.backdropSurface.copy(alpha = 0.60f),
+                            0.45f to palette.backdropSurface.copy(alpha = 0.84f),
+                            1.0f to palette.backdropDeep.copy(alpha = 0.94f)
                         )
                     }
                 )

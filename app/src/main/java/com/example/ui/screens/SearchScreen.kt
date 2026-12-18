@@ -57,20 +57,50 @@ fun SearchScreen(
     val showVersionPill = uiState.settings.duplicateMode == DuplicateDisplayMode.CLEAN_PILL
 
     val matchingSeries = remember(uiState.series, q) {
-        if (q.isEmpty()) uiState.series
-        else uiState.series.filter { s ->
-            s.series.canonicalTitle.lowercase().contains(q) ||
-                s.series.genres?.lowercase()?.contains(q) == true ||
-                s.episodes.any { ep -> ep.files.any { it.fileName.lowercase().contains(q) } }
+        if (q.isEmpty() || q == "type:series") {
+            uiState.series
+        } else if (q == "type:movies" || q == "type:others") {
+            emptyList()
+        } else {
+            val scoreBucket = Regex("^(\\d+)\\s*score$").find(q)?.groupValues?.get(1)?.toIntOrNull()
+            val decadeStart = Regex("^(\\d{4})s$").find(q)?.groupValues?.get(1)?.toIntOrNull()
+            uiState.series.filter { s ->
+                when {
+                    scoreBucket != null -> s.series.rating?.toInt() == scoreBucket
+                    decadeStart != null -> s.series.year != null && s.series.year in decadeStart..(decadeStart + 9)
+                    else -> s.series.canonicalTitle.lowercase().contains(q) ||
+                        s.series.genres?.lowercase()?.contains(q) == true ||
+                        s.series.certification?.lowercase()?.contains(q) == true ||
+                        s.series.country?.lowercase()?.contains(q) == true ||
+                        s.series.year?.toString() == q ||
+                        s.episodes.any { ep -> ep.files.any { it.fileName.lowercase().contains(q) } }
+                }
+            }
         }
     }
 
-    val matchingMovies = remember(uiState.movies, q) {
-        if (q.isEmpty()) uiState.movies
-        else uiState.movies.filter { m ->
-            m.item.displayTitle.lowercase().contains(q) ||
-                m.item.genres?.lowercase()?.contains(q) == true ||
-                m.files.any { it.fileName.lowercase().contains(q) }
+    val matchingMovies = remember(uiState.movies, uiState.unsortedItems, q) {
+        when {
+            q.isEmpty() -> uiState.movies
+            q == "type:series" -> emptyList()
+            q == "type:movies" -> uiState.movies
+            q == "type:others" -> uiState.unsortedItems
+            else -> {
+                val scoreBucket = Regex("^(\\d+)\\s*score$").find(q)?.groupValues?.get(1)?.toIntOrNull()
+                val decadeStart = Regex("^(\\d{4})s$").find(q)?.groupValues?.get(1)?.toIntOrNull()
+                uiState.movies.filter { m ->
+                    when {
+                        scoreBucket != null -> m.item.rating?.toInt() == scoreBucket
+                        decadeStart != null -> m.item.year != null && m.item.year in decadeStart..(decadeStart + 9)
+                        else -> m.item.displayTitle.lowercase().contains(q) ||
+                            m.item.genres?.lowercase()?.contains(q) == true ||
+                            m.item.certification?.lowercase()?.contains(q) == true ||
+                            m.item.country?.lowercase()?.contains(q) == true ||
+                            m.item.year?.toString() == q ||
+                            m.files.any { it.fileName.lowercase().contains(q) }
+                    }
+                }
+            }
         }
     }
 

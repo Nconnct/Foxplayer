@@ -82,6 +82,9 @@ import com.example.ui.components.QualityBadgePill
 import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
 import com.example.ui.theme.ObsidianBg
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.ui.theme.LocalDynamicMediaPalette
+import com.example.ui.theme.rememberAnimatedMediaPalette
 import com.example.ui.viewmodel.IdentifyUiState
 import java.util.Locale
 
@@ -112,6 +115,13 @@ fun MovieDetailScreen(
         return
     }
 
+    val heroArtUrl = movie.item.backdropUrl ?: movie.item.posterUrl
+    val titlePalette = rememberAnimatedMediaPalette(
+        imageUrl = heroArtUrl,
+        titleSeed = movie.item.displayTitle,
+        isDark = foxColors.isDark
+    )
+
     var showHintDialog by remember { mutableStateOf(false) }
     var overviewExpanded by remember { mutableStateOf(false) }
     val primary = movie.primaryFile
@@ -121,76 +131,86 @@ fun MovieDetailScreen(
     val sizeText = primary?.fileSizeBytes?.takeIf { it > 0L }?.let { formatBytes(it) }
     val resText = primary?.resolutionTag
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(foxColors.backdropBase),
-        contentPadding = PaddingValues(bottom = 80.dp)
-    ) {
-        item {
-            CinematicDetailHero(
-                title = movie.item.displayTitle,
-                backdropUrl = movie.item.backdropUrl ?: movie.item.posterUrl,
-                rating = movie.item.rating,
-                year = movie.item.year,
-                genres = movie.item.genres,
-                typeBadge = "MOVIE",
-                subMetaItems = listOfNotNull(durationText, sizeText, resText, primary?.codecTag),
-                onBack = onBack,
-                onMoreClick = { showHintDialog = true }
-            )
-        }
-
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                ResumeProgressPillButton(
-                    resumePositionMs = movie.item.resumePositionMs,
-                    durationMs = movie.item.durationMs,
-                    onClick = { onPlay(movie.item.id, primary?.sourcePath) },
-                    modifier = Modifier.testTag("detail_play_button")
-                )
-
-                ActionIconRow(
-                    isFavorite = isFavorite,
-                    isInWatchlist = isInWatchlist,
-                    onToggleFavorite = { onToggleFavorite(favKey) },
-                    onToggleWatchlist = { onToggleWatchlist(favKey) },
-                    onAiMatch = { showHintDialog = true }
-                )
-
-                AiIdentifyStatusCard(aiState = aiState, onDismiss = onClearAiState)
-
-                if (!movie.item.overview.isNullOrBlank()) {
-                    Text(
-                        text = movie.item.overview,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = foxColors.textPrimary.copy(alpha = 0.88f),
-                        textAlign = TextAlign.Center,
-                        maxLines = if (overviewExpanded) 12 else 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { overviewExpanded = !overviewExpanded }
-                    )
-                }
-
-                RatingAndBadgeStrip(
+    CompositionLocalProvider(LocalDynamicMediaPalette provides titlePalette) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(titlePalette.backdropSurface),
+            contentPadding = PaddingValues(bottom = 84.dp)
+        ) {
+            item {
+                CinematicDetailHero(
+                    title = movie.item.displayTitle,
+                    backdropUrl = heroArtUrl,
+                    backdropSurface = titlePalette.backdropSurface,
                     rating = movie.item.rating,
-                    isAiRecognized = movie.item.aiRecognized,
-                    qualityTags = listOfNotNull(primary?.dynamicRangeTag, primary?.codecTag, primary?.sourceTag)
+                    releaseDateOrYear = movie.item.releaseDate ?: movie.item.year?.toString(),
+                    country = movie.item.country,
+                    genres = movie.item.genres,
+                    certificationBadge = movie.item.certification ?: "MOVIE",
+                    subMetaItems = listOfNotNull(durationText, sizeText, resText, primary?.codecTag),
+                    onBack = onBack,
+                    onMoreClick = { showHintDialog = true }
                 )
+            }
 
-                if (movie.files.isNotEmpty()) {
-                    SourcePillRow(
-                        files = movie.files,
-                        onSelectSource = { file ->
-                            onSelectPrimary(movie.item.canonicalKey, movie.item.id, file)
-                        }
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    ResumeProgressPillButton(
+                        resumePositionMs = movie.item.resumePositionMs,
+                        durationMs = movie.item.durationMs,
+                        pillFill = titlePalette.pillFill,
+                        onPillFill = titlePalette.onPillFill,
+                        onClick = { onPlay(movie.item.id, primary?.sourcePath) },
+                        modifier = Modifier.testTag("detail_play_button")
                     )
+
+                    ActionIconRow(
+                        isFavorite = isFavorite,
+                        isInWatchlist = isInWatchlist,
+                        accentColor = titlePalette.accentColor,
+                        onToggleFavorite = { onToggleFavorite(favKey) },
+                        onToggleWatchlist = { onToggleWatchlist(favKey) },
+                        onAiMatch = { showHintDialog = true }
+                    )
+
+                    AiIdentifyStatusCard(aiState = aiState, onDismiss = onClearAiState)
+
+                    if (!movie.item.overview.isNullOrBlank()) {
+                        Text(
+                            text = movie.item.overview,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = foxColors.textPrimary.copy(alpha = 0.90f),
+                            textAlign = TextAlign.Center,
+                            maxLines = if (overviewExpanded) 12 else 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable { overviewExpanded = !overviewExpanded }
+                        )
+                    }
+
+                    RatingAndBadgeStrip(
+                        rating = movie.item.rating,
+                        isAiRecognized = movie.item.aiRecognized,
+                        accentColor = titlePalette.accentColor,
+                        qualityTags = listOfNotNull(primary?.dynamicRangeTag, primary?.codecTag, primary?.sourceTag)
+                    )
+
+                    if (movie.files.isNotEmpty()) {
+                        SourcePillRow(
+                            files = movie.files,
+                            pillBg = titlePalette.backdropDeep,
+                            accentGlow = titlePalette.accentColor,
+                            onSelectSource = { file ->
+                                onSelectPrimary(movie.item.canonicalKey, movie.item.id, file)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -236,6 +256,13 @@ fun SeriesDetailScreen(
         return
     }
 
+    val heroArtUrl = seriesWithItems.series.backdropUrl ?: seriesWithItems.series.posterUrl
+    val titlePalette = rememberAnimatedMediaPalette(
+        imageUrl = heroArtUrl,
+        titleSeed = seriesWithItems.series.canonicalTitle,
+        isDark = foxColors.isDark
+    )
+
     val seasons = remember(seriesWithItems.episodes) {
         seriesWithItems.episodes
             .map { it.item.season ?: 1 }
@@ -280,296 +307,293 @@ fun SeriesDetailScreen(
     val sizeText = activePrimary?.fileSizeBytes?.takeIf { it > 0L }?.let { formatBytes(it) }
     val resText = activePrimary?.resolutionTag
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(foxColors.backdropBase),
-        contentPadding = PaddingValues(bottom = 80.dp)
-    ) {
-        item {
-            CinematicDetailHero(
-                title = seriesWithItems.series.canonicalTitle,
-                backdropUrl = seriesWithItems.series.backdropUrl ?: seriesWithItems.series.posterUrl,
-                rating = seriesWithItems.series.rating,
-                year = seriesWithItems.series.year,
-                genres = seriesWithItems.series.genres,
-                typeBadge = if (seriesWithItems.series.mediaType == "anime") "ANIME" else "TV-SERIES",
-                subMetaItems = listOfNotNull(epCountText, durationText, sizeText, resText),
-                onBack = onBack,
-                onMoreClick = { showHintDialog = true }
-            )
-        }
-
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                ResumeProgressPillButton(
-                    resumePositionMs = activeEpisode?.item?.resumePositionMs ?: 0L,
-                    durationMs = activeEpisode?.item?.durationMs ?: 0L,
-                    onClick = {
-                        if (activeEpisode != null) {
-                            onPlayEpisode(activeEpisode.item.id, activePrimary?.sourcePath)
-                        }
-                    },
-                    modifier = Modifier.testTag("series_play_button")
-                )
-
-                ActionIconRow(
-                    isFavorite = isFavorite,
-                    isInWatchlist = isInWatchlist,
-                    onToggleFavorite = { onToggleFavorite(favKey) },
-                    onToggleWatchlist = { onToggleWatchlist(favKey) },
-                    onAiMatch = { showHintDialog = true }
-                )
-
-                AiIdentifyStatusCard(aiState = aiState, onDismiss = onClearAiState)
-
-                val synopsisPrefix = if (activeEpisode != null) {
-                    "「${seriesWithItems.series.canonicalTitle} · Season $selectedSeason · Episode ${activeEpisode.item.episodeStart ?: 1}」 "
-                } else ""
-                val overviewBody = activeEpisode?.item?.overview ?: seriesWithItems.series.overview.orEmpty()
-                if (overviewBody.isNotBlank() || synopsisPrefix.isNotBlank()) {
-                    Text(
-                        text = "$synopsisPrefix$overviewBody",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = foxColors.textPrimary.copy(alpha = 0.88f),
-                        textAlign = TextAlign.Center,
-                        maxLines = if (overviewExpanded) 12 else 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { overviewExpanded = !overviewExpanded }
-                    )
-                }
-
-                RatingAndBadgeStrip(
+    CompositionLocalProvider(LocalDynamicMediaPalette provides titlePalette) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(titlePalette.backdropSurface),
+            contentPadding = PaddingValues(bottom = 84.dp)
+        ) {
+            item {
+                CinematicDetailHero(
+                    title = seriesWithItems.series.canonicalTitle,
+                    backdropUrl = heroArtUrl,
+                    backdropSurface = titlePalette.backdropSurface,
                     rating = seriesWithItems.series.rating,
-                    isAiRecognized = !seriesWithItems.series.providerId.isNullOrBlank(),
-                    qualityTags = listOfNotNull(activePrimary?.dynamicRangeTag, activePrimary?.codecTag)
+                    releaseDateOrYear = seriesWithItems.series.releaseDate ?: seriesWithItems.series.year?.toString(),
+                    country = seriesWithItems.series.country,
+                    genres = seriesWithItems.series.genres,
+                    certificationBadge = seriesWithItems.series.certification
+                        ?: if (seriesWithItems.series.mediaType == "anime") "ANIME" else "TV-MA",
+                    subMetaItems = listOfNotNull(epCountText, durationText, sizeText, resText),
+                    onBack = onBack,
+                    onMoreClick = { showHintDialog = true }
                 )
+            }
 
-                if (activeEpisode != null && activeEpisode.files.isNotEmpty()) {
-                    SourcePillRow(
-                        files = activeEpisode.files,
-                        onSelectSource = { file ->
-                            onSelectPrimary(activeEpisode.item.canonicalKey, activeEpisode.item.id, file)
-                        }
-                    )
-                }
-
-                // Season X v   ...   View All >
-                Row(
+            item {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Box {
+                    ResumeProgressPillButton(
+                        resumePositionMs = activeEpisode?.item?.resumePositionMs ?: 0L,
+                        durationMs = activeEpisode?.item?.durationMs ?: 0L,
+                        pillFill = titlePalette.pillFill,
+                        onPillFill = titlePalette.onPillFill,
+                        onClick = {
+                            if (activeEpisode != null) {
+                                onPlayEpisode(activeEpisode.item.id, activePrimary?.sourcePath)
+                            }
+                        },
+                        modifier = Modifier.testTag("series_play_button")
+                    )
+
+                    ActionIconRow(
+                        isFavorite = isFavorite,
+                        isInWatchlist = isInWatchlist,
+                        accentColor = titlePalette.accentColor,
+                        onToggleFavorite = { onToggleFavorite(favKey) },
+                        onToggleWatchlist = { onToggleWatchlist(favKey) },
+                        onAiMatch = { showHintDialog = true }
+                    )
+
+                    AiIdentifyStatusCard(aiState = aiState, onDismiss = onClearAiState)
+
+                    val synopsisPrefix = if (activeEpisode != null) {
+                        "「${seriesWithItems.series.canonicalTitle}·Season $selectedSeason·Episode ${activeEpisode.item.episodeStart ?: 1}」 "
+                    } else ""
+                    val overviewBody = activeEpisode?.item?.overview ?: seriesWithItems.series.overview.orEmpty()
+                    if (overviewBody.isNotBlank() || synopsisPrefix.isNotBlank()) {
+                        Text(
+                            text = "$synopsisPrefix$overviewBody",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = foxColors.textPrimary.copy(alpha = 0.90f),
+                            textAlign = TextAlign.Center,
+                            maxLines = if (overviewExpanded) 12 else 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable { overviewExpanded = !overviewExpanded }
+                        )
+                    }
+
+                    RatingAndBadgeStrip(
+                        rating = seriesWithItems.series.rating,
+                        isAiRecognized = !seriesWithItems.series.providerId.isNullOrBlank(),
+                        accentColor = titlePalette.accentColor,
+                        qualityTags = listOfNotNull(activePrimary?.dynamicRangeTag, activePrimary?.codecTag)
+                    )
+
+                    if (activeEpisode != null && activeEpisode.files.isNotEmpty()) {
+                        SourcePillRow(
+                            files = activeEpisode.files,
+                            pillBg = titlePalette.backdropDeep,
+                            accentGlow = titlePalette.accentColor,
+                            onSelectSource = { file ->
+                                onSelectPrimary(activeEpisode.item.canonicalKey, activeEpisode.item.id, file)
+                            }
+                        )
+                    }
+
+                    // Season X v   ...   View All >
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { showSeasonMenu = true }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp)
+                                    .testTag("season_dropdown_button"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (selectedSeason == 0) "Specials" else "Season $selectedSeason",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = foxColors.textPrimary
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = "Select season",
+                                    tint = foxColors.textPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = showSeasonMenu,
+                                onDismissRequest = { showSeasonMenu = false },
+                                containerColor = if (foxColors.isDark) titlePalette.backdropDeep else foxColors.dialogSurface
+                            ) {
+                                seasons.forEach { sNum ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (sNum == 0) "Specials" else "Season $sNum",
+                                                color = if (sNum == selectedSeason) titlePalette.accentColor else foxColors.textPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            selectedSeason = sNum
+                                            showSeasonMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { showSeasonMenu = true }
+                                .clickable { showAllEpisodesSheet = true }
                                 .padding(vertical = 6.dp, horizontal = 4.dp)
-                                .testTag("season_dropdown_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                .testTag("view_all_episodes_button"),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (selectedSeason == 0) "Specials" else "Season $selectedSeason",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = foxColors.textPrimary
+                                text = "View All",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = foxColors.textSecondary
                             )
                             Icon(
-                                imageVector = Icons.Filled.KeyboardArrowDown,
-                                contentDescription = "Select season",
-                                tint = foxColors.textPrimary,
-                                modifier = Modifier.size(20.dp)
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "View all episodes",
+                                tint = foxColors.textSecondary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-
-                        DropdownMenu(
-                            expanded = showSeasonMenu,
-                            onDismissRequest = { showSeasonMenu = false },
-                            containerColor = foxColors.dialogSurface
-                        ) {
-                            seasons.forEach { sNum ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = if (sNum == 0) "Specials" else "Season $sNum",
-                                            color = if (sNum == selectedSeason) foxColors.accentCoral else foxColors.textPrimary
-                                        )
-                                    },
-                                    onClick = {
-                                        selectedSeason = sNum
-                                        showSeasonMenu = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showAllEpisodesSheet = true }
-                            .padding(vertical = 6.dp, horizontal = 4.dp)
-                            .testTag("view_all_episodes_button"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "View All",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = foxColors.textSecondary
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "View all episodes",
-                            tint = foxColors.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
                 }
             }
-        }
 
-        // Horizontal 16:9 Episode Cards (matching reference screenshot)
-        item {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(seasonEpisodes, key = { it.item.id }) { ep ->
-                    val isSelected = ep.item.id == activeEpisode?.item?.id
-                    val isCompleted = ep.item.durationMs > 0L &&
-                        ep.item.resumePositionMs >= ep.item.durationMs * 0.90f
-                    val epNum = ep.item.episodeStart ?: 1
-                    val epLabel = "$epNum. ${ep.item.episodeTitle ?: ep.primaryFile?.fileName?.substringBeforeLast('.') ?: "Episode $epNum"}"
-                    val thumbUrl = ep.item.backdropUrl ?: seriesWithItems.series.backdropUrl ?: seriesWithItems.series.posterUrl
+            // Horizontal 16:9 Episode Cards (matching reference screenshots)
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(seasonEpisodes, key = { it.item.id }) { ep ->
+                        val isSelected = ep.item.id == activeEpisode?.item?.id
+                        val isCompleted = ep.item.durationMs > 0L &&
+                            ep.item.resumePositionMs >= ep.item.durationMs * 0.90f
+                        val epNum = ep.item.episodeStart ?: 1
+                        val epLabel = "$epNum. ${ep.item.episodeTitle ?: ep.primaryFile?.fileName?.substringBeforeLast('.') ?: "Episode $epNum"}"
+                        val thumbUrl = ep.item.backdropUrl
 
-                    Column(
-                        modifier = Modifier
-                            .width(204.dp)
-                            .clickable {
-                                if (isSelected) {
-                                    onPlayEpisode(ep.item.id, ep.primaryFile?.sourcePath)
-                                } else {
-                                    selectedEpisodeId = ep.item.id
-                                }
-                            }
-                            .testTag("episode_row_${ep.item.id}")
-                    ) {
-                        Surface(
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 9f),
-                            shape = RoundedCornerShape(10.dp),
-                            color = foxColors.cardSurface,
-                            border = BorderStroke(
-                                width = if (isSelected) 2.dp else 0.8.dp,
-                                color = if (isSelected) NetflixCrimson else foxColors.divider
-                            )
+                                .width(204.dp)
+                                .clickable {
+                                    if (isSelected) {
+                                        onPlayEpisode(ep.item.id, ep.primaryFile?.sourcePath)
+                                    } else {
+                                        selectedEpisodeId = ep.item.id
+                                    }
+                                }
+                                .testTag("episode_row_${ep.item.id}")
                         ) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                if (!thumbUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = thumbUrl,
-                                        contentDescription = epLabel,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    GeneratedCinemaPosterPlaceholder(
-                                        title = seriesWithItems.series.canonicalTitle,
-                                        subtitle = "S%02dE%02d".format(selectedSeason, epNum)
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(Color.Transparent, ObsidianBg.copy(alpha = 0.45f))
-                                            )
-                                        )
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f),
+                                shape = RoundedCornerShape(10.dp),
+                                color = titlePalette.backdropDeep,
+                                border = BorderStroke(
+                                    width = if (isSelected) 2.dp else 0.8.dp,
+                                    color = if (isSelected) Color.White.copy(alpha = 0.90f) else foxColors.divider
                                 )
-
-                                // Center frosted play orb on active episode
-                                if (isSelected) {
-                                    FluidGlassCard(
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .size(40.dp),
-                                        shape = CircleShape,
-                                        tintColor = Color(0xA6222533),
-                                        accentGlow = Color.White,
-                                        highlightAlpha = 0.50f,
-                                        blurRadius = 14.dp
-                                    ) {
-                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Filled.PlayArrow,
-                                                contentDescription = "Play $epLabel",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(22.dp)
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    if (!thumbUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = thumbUrl,
+                                            contentDescription = epLabel,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        // Clean numbered slate matching Kottukkaali Featurettes screenshot when episode has no still
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(titlePalette.backdropDeep),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = epNum.toString(),
+                                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = foxColors.textPrimary.copy(alpha = 0.88f)
                                             )
                                         }
                                     }
-                                }
 
-                                if (isCompleted) {
-                                    Surface(
+                                    Box(
                                         modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(8.dp)
-                                            .size(22.dp),
-                                        shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.92f)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = "Watched",
-                                                tint = ObsidianBg,
-                                                modifier = Modifier.size(14.dp)
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(Color.Transparent, titlePalette.backdropDeep.copy(alpha = 0.35f))
+                                                )
                                             )
-                                        }
-                                    }
-                                }
-
-                                if (ep.item.durationMs > 0L && ep.item.resumePositionMs > 5000L && !isCompleted) {
-                                    LinearProgressIndicator(
-                                        progress = {
-                                            (ep.item.resumePositionMs.toFloat() / ep.item.durationMs.toFloat()).coerceIn(0.03f, 1f)
-                                        },
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .fillMaxWidth()
-                                            .height(3.dp),
-                                        color = NetflixCrimson,
-                                        trackColor = Color.Black.copy(alpha = 0.5f)
                                     )
+
+                                    if (isCompleted) {
+                                        Surface(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(8.dp)
+                                                .size(22.dp),
+                                            shape = CircleShape,
+                                            color = Color.White.copy(alpha = 0.92f)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = "Watched",
+                                                    tint = titlePalette.onPillFill,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (ep.item.durationMs > 0L && ep.item.resumePositionMs > 5000L && !isCompleted) {
+                                        LinearProgressIndicator(
+                                            progress = {
+                                                (ep.item.resumePositionMs.toFloat() / ep.item.durationMs.toFloat()).coerceIn(0.03f, 1f)
+                                            },
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .fillMaxWidth()
+                                                .height(3.dp),
+                                            color = titlePalette.accentColor,
+                                            trackColor = Color.Black.copy(alpha = 0.5f)
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = epLabel,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = foxColors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = epLabel,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = foxColors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -579,7 +603,7 @@ fun SeriesDetailScreen(
     if (showAllEpisodesSheet) {
         ModalBottomSheet(
             onDismissRequest = { showAllEpisodesSheet = false },
-            containerColor = foxColors.dialogSurface
+            containerColor = if (foxColors.isDark) titlePalette.backdropDeep else foxColors.dialogSurface
         ) {
             Column(
                 modifier = Modifier
@@ -603,7 +627,7 @@ fun SeriesDetailScreen(
                                 onPlayEpisode(ep.item.id, ep.primaryFile?.sourcePath)
                             },
                         shape = RoundedCornerShape(10.dp),
-                        color = foxColors.cardSurface,
+                        color = titlePalette.backdropSurface.copy(alpha = 0.72f),
                         border = BorderStroke(0.8.dp, foxColors.divider)
                     ) {
                         Row(
@@ -614,7 +638,7 @@ fun SeriesDetailScreen(
                             Text(
                                 text = "E%02d".format(epNum),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = foxColors.accentCoral
+                                color = titlePalette.accentColor
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -661,10 +685,12 @@ fun SeriesDetailScreen(
 private fun CinematicDetailHero(
     title: String,
     backdropUrl: String?,
+    backdropSurface: Color,
     rating: Double?,
-    year: Int?,
+    releaseDateOrYear: String?,
+    country: String?,
     genres: String?,
-    typeBadge: String,
+    certificationBadge: String,
     subMetaItems: List<String>,
     onBack: () -> Unit,
     onMoreClick: () -> Unit
@@ -673,7 +699,7 @@ private fun CinematicDetailHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(415.dp)
+            .height(432.dp)
     ) {
         if (!backdropUrl.isNullOrBlank()) {
             AsyncImage(
@@ -686,20 +712,22 @@ private fun CinematicDetailHero(
             GeneratedCinemaPosterPlaceholder(title = title)
         }
 
+        // Seamless vertical hero fade directly into the title's extracted backdropSurface color
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to ObsidianBg.copy(alpha = 0.42f),
-                        0.40f to Color.Transparent,
-                        0.74f to foxColors.backdropBase.copy(alpha = 0.88f),
-                        1.0f to foxColors.backdropBase
+                        0.0f to ObsidianBg.copy(alpha = 0.34f),
+                        0.36f to Color.Transparent,
+                        0.66f to backdropSurface.copy(alpha = 0.72f),
+                        0.88f to backdropSurface,
+                        1.0f to backdropSurface
                     )
                 )
         )
 
-        // Top Floating < and ... Frosted Glass Controls (dark tint over poster top vignette)
+        // Top Floating < and ... Controls
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -712,9 +740,9 @@ private fun CinematicDetailHero(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                 contentDescription = "Back",
                 onClick = onBack,
-                visualSize = 44.dp,
+                visualSize = 42.dp,
                 iconSize = 26.dp,
-                tint = if (foxColors.isDark) Color.White else foxColors.textPrimary,
+                tint = Color.White,
                 testTagName = "detail_back_button"
             )
 
@@ -722,14 +750,14 @@ private fun CinematicDetailHero(
                 icon = Icons.Filled.MoreHoriz,
                 contentDescription = "AI Match and options",
                 onClick = onMoreClick,
-                visualSize = 44.dp,
+                visualSize = 42.dp,
                 iconSize = 24.dp,
-                tint = if (foxColors.isDark) Color.White else foxColors.textPrimary,
+                tint = Color.White,
                 testTagName = "detail_more_button"
             )
         }
 
-        // Bottom Centered Title & Metadata
+        // Bottom Centered Title & Rich Metadata
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -740,16 +768,16 @@ private fun CinematicDetailHero(
         ) {
             Text(
                 text = title.uppercase(),
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 44.sp, lineHeight = 46.sp),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 38.sp, lineHeight = 42.sp),
                 color = foxColors.textPrimary,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            // Line 1: ★ 8.4 | 2017 | Drama, Crime | TV-SERIES
+            // Line 1: ★ 8.4 | 12/19/2017 | United Kingdom | Drama,Crime | [TV-MA]
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (rating != null && rating > 0.0) {
@@ -757,20 +785,34 @@ private fun CinematicDetailHero(
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = null,
-                            tint = foxColors.accentCoral,
+                            tint = Color(0xFFF5C518),
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(3.dp))
                         Text(
                             text = String.format(Locale.US, "%.1f", rating),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = foxColors.textPrimary
                         )
                     }
                     MetaPipe()
                 }
-                if (year != null) {
-                    Text(year.toString(), style = MaterialTheme.typography.labelMedium, color = foxColors.textPrimary)
+                if (!releaseDateOrYear.isNullOrBlank()) {
+                    Text(
+                        text = releaseDateOrYear,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = foxColors.textPrimary
+                    )
+                    MetaPipe()
+                }
+                if (!country.isNullOrBlank()) {
+                    Text(
+                        text = country,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = foxColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     MetaPipe()
                 }
                 if (!genres.isNullOrBlank()) {
@@ -789,10 +831,10 @@ private fun CinematicDetailHero(
                     border = BorderStroke(1.dp, foxColors.textPrimary.copy(alpha = 0.65f))
                 ) {
                     Text(
-                        text = typeBadge,
+                        text = certificationBadge,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = foxColors.textPrimary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
             }
@@ -819,18 +861,17 @@ private fun MetaPipe() {
 private fun ResumeProgressPillButton(
     resumePositionMs: Long,
     durationMs: Long,
+    pillFill: Color,
+    onPillFill: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val foxColors = FoxTheme.colors
     val hasResume = resumePositionMs > 5_000L
     val fillFraction = when {
         !hasResume -> 1f
         durationMs > 0L -> (resumePositionMs.toFloat() / durationMs.toFloat()).coerceIn(0.12f, 0.96f)
         else -> 0.85f
     }
-    val pillFill = if (foxColors.isDark) Color.White else foxColors.textPrimary
-    val pillText = if (foxColors.isDark) ObsidianBg else Color.White
 
     Surface(
         modifier = modifier
@@ -839,14 +880,14 @@ private fun ResumeProgressPillButton(
             .clip(RoundedCornerShape(50))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(50),
-        color = pillFill.copy(alpha = 0.25f)
+        color = pillFill.copy(alpha = 0.45f)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fillFraction)
                     .fillMaxHeight()
-                    .background(pillFill.copy(alpha = 0.95f))
+                    .background(pillFill.copy(alpha = 0.94f))
             )
 
             Row(
@@ -857,20 +898,20 @@ private fun ResumeProgressPillButton(
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    tint = pillText,
+                    tint = onPillFill,
                     modifier = Modifier.size(22.dp)
                 )
                 Column(horizontalAlignment = Alignment.Start) {
                     Text(
                         text = if (hasResume) "Resume" else "Play",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = pillText
+                        color = onPillFill
                     )
                     if (hasResume) {
                         Text(
                             text = "Last: ${formatWatchTime(resumePositionMs)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = pillText.copy(alpha = 0.78f)
+                            color = onPillFill.copy(alpha = 0.78f)
                         )
                     }
                 }
@@ -883,6 +924,7 @@ private fun ResumeProgressPillButton(
 private fun ActionIconRow(
     isFavorite: Boolean,
     isInWatchlist: Boolean,
+    accentColor: Color,
     onToggleFavorite: () -> Unit,
     onToggleWatchlist: () -> Unit,
     onAiMatch: () -> Unit
@@ -893,52 +935,40 @@ private fun ActionIconRow(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        IconButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier.testTag("detail_favorite_button")
         ) {
-            FluidGlassCircleButton(
-                icon = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            Icon(
+                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 contentDescription = "Favorite",
-                onClick = onToggleFavorite,
-                visualSize = 48.dp,
-                iconSize = 23.dp,
                 tint = if (isFavorite) NetflixCrimson else foxColors.textPrimary,
-                testTagName = "detail_favorite_button"
+                modifier = Modifier.size(25.dp)
             )
-            Text("Favorite", style = MaterialTheme.typography.labelSmall, color = foxColors.textSecondary)
         }
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        IconButton(
+            onClick = onToggleWatchlist,
+            modifier = Modifier.testTag("detail_watchlist_button")
         ) {
-            FluidGlassCircleButton(
-                icon = if (isInWatchlist) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Filled.PlaylistAdd,
+            Icon(
+                imageVector = if (isInWatchlist) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Filled.PlaylistAdd,
                 contentDescription = "My List",
-                onClick = onToggleWatchlist,
-                visualSize = 48.dp,
-                iconSize = 24.dp,
-                tint = if (isInWatchlist) foxColors.accentCoral else foxColors.textPrimary,
-                testTagName = "detail_watchlist_button"
+                tint = if (isInWatchlist) accentColor else foxColors.textPrimary,
+                modifier = Modifier.size(26.dp)
             )
-            Text("My List", style = MaterialTheme.typography.labelSmall, color = foxColors.textSecondary)
         }
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        IconButton(
+            onClick = onAiMatch,
+            modifier = Modifier.testTag("detail_ai_identify_button")
         ) {
-            FluidGlassCircleButton(
-                icon = Icons.Filled.AutoAwesome,
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
                 contentDescription = "AI Identify",
-                onClick = onAiMatch,
-                visualSize = 48.dp,
-                iconSize = 23.dp,
-                tint = foxColors.accentEmerald,
-                testTagName = "detail_ai_identify_button"
+                tint = foxColors.textPrimary,
+                modifier = Modifier.size(24.dp)
             )
-            Text("AI Match", style = MaterialTheme.typography.labelSmall, color = foxColors.accentEmerald)
         }
     }
 }
@@ -947,12 +977,13 @@ private fun ActionIconRow(
 private fun RatingAndBadgeStrip(
     rating: Double?,
     isAiRecognized: Boolean,
+    accentColor: Color,
     qualityTags: List<String>
 ) {
     val foxColors = FoxTheme.colors
     if (rating == null && !isAiRecognized && qualityTags.isEmpty()) return
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (rating != null && rating > 0.0) {
@@ -977,7 +1008,7 @@ private fun RatingAndBadgeStrip(
             AiMatchPill()
         }
         qualityTags.forEach { tag ->
-            QualityBadgePill(label = tag)
+            QualityBadgePill(label = tag, accentColor = accentColor)
         }
     }
 }
@@ -985,6 +1016,8 @@ private fun RatingAndBadgeStrip(
 @Composable
 private fun SourcePillRow(
     files: List<MediaFileEntity>,
+    pillBg: Color,
+    accentGlow: Color,
     onSelectSource: (MediaFileEntity) -> Unit
 ) {
     val foxColors = FoxTheme.colors
@@ -1016,9 +1049,9 @@ private fun SourcePillRow(
                         .clickable { onSelectSource(file) }
                         .testTag("source_pill_${file.id}"),
                     shape = RoundedCornerShape(50),
-                    tintColor = if (file.isPrimary) foxColors.glassTint else foxColors.cardSurface.copy(alpha = 0.72f),
-                    accentGlow = if (file.isPrimary) foxColors.accentCoral else foxColors.glassRimStart,
-                    highlightAlpha = if (file.isPrimary) 0.45f else 0.18f,
+                    tintColor = if (file.isPrimary) pillBg.copy(alpha = 0.85f) else pillBg.copy(alpha = 0.45f),
+                    accentGlow = if (file.isPrimary) Color.White else accentGlow,
+                    highlightAlpha = if (file.isPrimary) 0.50f else 0.16f,
                     blurRadius = 14.dp
                 ) {
                     Text(

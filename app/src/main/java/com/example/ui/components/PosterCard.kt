@@ -54,6 +54,8 @@ fun PosterCard(
     versionCount: Int = 1,
     showVersionPill: Boolean = true,
     isAiRecognized: Boolean = false,
+    isSelected: Boolean = false,
+    selectedAccent: Color = FoxAmber,
     cardWidth: Dp = 128.dp,
     testTag: String,
     onClick: () -> Unit,
@@ -73,9 +75,12 @@ fun PosterCard(
                 .aspectRatio(2f / 3f),
             shape = RoundedCornerShape(12.dp),
             color = if (foxColors.isDark) ObsidianElevated else foxColors.cardSurface,
-            border = BorderStroke(0.75.dp, foxColors.divider),
-            tonalElevation = 4.dp,
-            shadowElevation = if (foxColors.isDark) 6.dp else 4.dp
+            border = BorderStroke(
+                width = if (isSelected) 2.dp else 0.75.dp,
+                color = if (isSelected) selectedAccent else foxColors.divider
+            ),
+            tonalElevation = if (isSelected) 8.dp else 4.dp,
+            shadowElevation = if (isSelected) 12.dp else if (foxColors.isDark) 6.dp else 4.dp
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (!posterUrl.isNullOrBlank()) {
@@ -85,14 +90,14 @@ fun PosterCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                         loading = {
-                            GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle)
+                            GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = true)
                         },
                         error = {
-                            GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle)
+                            GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = false)
                         }
                     )
                 } else {
-                    GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle)
+                    GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = false)
                 }
 
                 // Bottom vignette
@@ -189,6 +194,7 @@ fun ContinueWatchingCard(
     progressFraction: Float,
     remainingText: String,
     testTag: String,
+    progressAccent: Color = NetflixCrimson,
     onPlayClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -201,6 +207,7 @@ fun ContinueWatchingCard(
             .testTag(testTag),
         shape = RoundedCornerShape(14.dp),
         tintColor = if (foxColors.isDark) Color(0xAD1A1C24) else foxColors.glassTintElevated,
+        accentGlow = progressAccent,
         highlightAlpha = if (foxColors.isDark) 0.24f else 0.92f
     ) {
         Column {
@@ -216,11 +223,11 @@ fun ContinueWatchingCard(
                         contentDescription = "$title thumbnail",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
-                        loading = { GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle) },
-                        error = { GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle) }
+                        loading = { GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = true) },
+                        error = { GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = false) }
                     )
                 } else {
-                    GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle)
+                    GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = false)
                 }
 
                 Box(
@@ -269,7 +276,7 @@ fun ContinueWatchingCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(3.dp),
-                color = NetflixCrimson,
+                color = progressAccent,
                 trackColor = if (foxColors.isDark) Color(0xFF2D2D3A) else Color(0x28141824)
             )
 
@@ -299,52 +306,47 @@ fun ContinueWatchingCard(
 fun GeneratedCinemaPosterPlaceholder(
     title: String,
     subtitle: String? = null,
+    isLoading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val paletteIndex = abs(title.hashCode()) % 4
+    val paletteIndex = abs(title.hashCode()) % 5
     val gradientColors = when (paletteIndex) {
-        0 -> listOf(Color(0xFF3A0911), Color(0xFF150B14), Color(0xFF0B0B0F))
-        1 -> listOf(Color(0xFF2C1709), Color(0xFF190E12), Color(0xFF0B0B0F))
-        2 -> listOf(Color(0xFF112031), Color(0xFF10101A), Color(0xFF0B0B0F))
-        else -> listOf(Color(0xFF22132A), Color(0xFF130E18), Color(0xFF0B0B0F))
+        0 -> listOf(Color(0xFF2A261E), Color(0xFF1A1814), Color(0xFF12110E))
+        1 -> listOf(Color(0xFF252D35), Color(0xFF181E24), Color(0xFF101318))
+        2 -> listOf(Color(0xFF331915), Color(0xFF21110E), Color(0xFF130B0A))
+        3 -> listOf(Color(0xFF1F222A), Color(0xFF171920), Color(0xFF101116))
+        else -> listOf(Color(0xFF2A2B2D), Color(0xFF1E1F21), Color(0xFF141517))
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(gradientColors))
+            .background(Brush.verticalGradient(gradientColors))
             .padding(12.dp)
     ) {
-        Icon(
-            imageVector = Icons.Filled.Movie,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.08f),
-            modifier = Modifier
-                .size(64.dp)
-                .align(Alignment.Center)
-        )
-        Column(
-            modifier = Modifier.align(Alignment.CenterStart),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontSize = MaterialTheme.typography.titleLarge.fontSize * 1.15f,
-                    lineHeight = MaterialTheme.typography.titleLarge.lineHeight
-                ),
-                color = Color.White.copy(alpha = 0.92f),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subtitle.isNullOrBlank()) {
+        if (!isLoading) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = FoxAmber,
-                    maxLines = 1,
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White.copy(alpha = 0.88f),
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.60f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

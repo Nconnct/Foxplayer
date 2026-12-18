@@ -22,6 +22,9 @@ data class SeriesEntity(
     val genres: String? = null,
     val year: Int? = null,
     val rating: Double? = null,
+    val country: String? = null,
+    val releaseDate: String? = null,
+    val certification: String? = null,
     val providerId: String? = null, // e.g. "tmdb:1396", "anilist:151807", "tvmaze:169"
     val createdAt: Long = System.currentTimeMillis()
 )
@@ -58,6 +61,9 @@ data class MediaItemEntity(
     val overview: String? = null,
     val genres: String? = null,
     val rating: Double? = null,
+    val country: String? = null,
+    val releaseDate: String? = null,
+    val certification: String? = null,
     val resumePositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val lastWatchedAt: Long = 0L,
@@ -123,6 +129,9 @@ data class MatchCacheEntity(
     val overview: String? = null,
     val genres: String? = null,
     val rating: Double? = null,
+    val country: String? = null,
+    val releaseDate: String? = null,
+    val certification: String? = null,
     val providerId: String? = null,
     val confidence: Double
 )
