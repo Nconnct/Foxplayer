@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -62,6 +63,7 @@ import com.example.ui.viewmodel.HomeUiState
 @Composable
 fun CleanupScreen(
     uiState: HomeUiState,
+    onBack: () -> Unit,
     onOverridePrimary: (String, Long, MediaFileEntity) -> Unit,
     onDeleteVariant: (MediaFileEntity, Boolean) -> Unit,
     onDuplicateModeChange: (DuplicateDisplayMode) -> Unit,
@@ -82,12 +84,23 @@ fun CleanupScreen(
             .statusBarsPadding()
             .padding(horizontal = 16.dp)
     ) {
-        Text(
-            text = "STORAGE CLEANUP",
-            style = MaterialTheme.typography.displayMedium,
-            color = Color.White,
-            modifier = Modifier.padding(top = 12.dp)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 8.dp)
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.testTag("cleanup_back_button")) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Back",
+                    tint = Color.White
+                )
+            }
+            Text(
+                text = "STORAGE CLEANUP",
+                style = MaterialTheme.typography.displayMedium,
+                color = Color.White
+            )
+        }
         Text(
             text = "3-Tier Deduplication • Manual overrides always beat auto-scoring",
             style = MaterialTheme.typography.bodyMedium,

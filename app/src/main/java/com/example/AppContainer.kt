@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.example.ai.AiRecognitionRepository
 import com.example.data.local.FoxDatabase
 import com.example.data.local.SettingsDataStore
+import com.example.data.remote.MediaServerClient
 import com.example.data.remote.PosterEnrichmentService
 import com.example.data.repository.LibraryRepository
 import com.example.data.scanner.SafMediaScanner
@@ -36,12 +37,17 @@ class AppContainer(context: Context) {
         PosterEnrichmentService()
     }
 
+    val mediaServerClient: MediaServerClient by lazy {
+        MediaServerClient()
+    }
+
     val libraryRepository: LibraryRepository by lazy {
         LibraryRepository(
             db = database,
             scanner = scanner,
             aiRepo = aiRepository,
             posterService = posterService,
+            serverClient = mediaServerClient,
             settingsDataStore = settingsDataStore
         )
     }

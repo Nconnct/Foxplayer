@@ -8,13 +8,22 @@ sealed interface FoxRoute {
     data object Home : FoxRoute
 
     @Serializable
-    data object Search : FoxRoute
+    data object Files : FoxRoute
 
     @Serializable
-    data object Cleanup : FoxRoute
+    data object Servers : FoxRoute
 
     @Serializable
     data object Settings : FoxRoute
+
+    @Serializable
+    data class Search(val initialQuery: String? = null) : FoxRoute
+
+    @Serializable
+    data object AddStorage : FoxRoute
+
+    @Serializable
+    data object Cleanup : FoxRoute
 
     @Serializable
     data class MovieDetail(val mediaItemId: Long) : FoxRoute

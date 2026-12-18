@@ -135,6 +135,19 @@ data class ScanFolderEntity(
     val fileCount: Int = 0
 )
 
+@Entity(tableName = "media_servers")
+data class MediaServerEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val serverType: String, // "JELLYFIN" | "EMBY" | "PLEX" | "WEBDAV" | "HTTP"
+    val baseUrl: String,
+    val username: String = "",
+    val secret: String = "",
+    val authToken: String = "",
+    val lastSyncedAt: Long = System.currentTimeMillis(),
+    val itemCount: Int = 0
+)
+
 data class MediaItemWithFiles(
     @Embedded val item: MediaItemEntity,
     @Relation(

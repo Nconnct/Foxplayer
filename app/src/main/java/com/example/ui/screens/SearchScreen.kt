@@ -40,11 +40,16 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.HomeUiState
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import com.example.ui.components.AmbientBlurryBackdrop
+
 @Composable
 fun SearchScreen(
     uiState: HomeUiState,
     query: String,
     onQueryChange: (String) -> Unit,
+    onBack: () -> Unit,
     onOpenMovieDetail: (Long) -> Unit,
     onOpenSeriesDetail: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -70,48 +75,61 @@ fun SearchScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(ObsidianBg)
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp)
-    ) {
-        Text(
-            text = "SEARCH LIBRARY",
-            style = MaterialTheme.typography.displayMedium,
-            color = Color.White,
-            modifier = Modifier.padding(top = 12.dp, bottom = 10.dp)
-        )
+    Box(modifier = modifier.fillMaxSize()) {
+        AmbientBlurryBackdrop()
 
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = { Text("Search movies, web series, anime, genres…", color = TextMuted) },
-            leadingIcon = {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary)
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = TextSecondary)
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = ObsidianElevated,
-                unfocusedContainerColor = ObsidianElevated,
-                focusedBorderColor = NetflixCrimson,
-                unfocusedBorderColor = BorderHairline,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
-            ),
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .testTag("search_input")
-        )
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("search_back_button")) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "Back",
+                        tint = Color.White
+                    )
+                }
+                Text(
+                    text = "Search Library",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White
+                )
+            }
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Search movies, web series, anime, genres…", color = TextMuted) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary)
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = TextSecondary)
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color(0xCC202026),
+                    unfocusedContainerColor = Color(0xCC202026),
+                    focusedBorderColor = NetflixCrimson,
+                    unfocusedBorderColor = BorderHairline,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("search_input")
+            )
 
         if (matchingSeries.isEmpty() && matchingMovies.isEmpty()) {
             Box(
@@ -164,6 +182,7 @@ fun SearchScreen(
                         title = m.item.displayTitle,
                         posterUrl = m.item.posterUrl,
                         subtitle = m.item.year?.toString(),
+                        rating = m.item.rating,
                         qualityTag = m.primaryFile?.resolutionTag,
                         versionCount = m.variantCount,
                         showVersionPill = showVersionPill,
@@ -174,6 +193,7 @@ fun SearchScreen(
                     )
                 }
             }
+        }
         }
     }
 }

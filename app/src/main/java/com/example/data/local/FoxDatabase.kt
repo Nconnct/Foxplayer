@@ -151,6 +151,21 @@ interface ScanFolderDao {
     suspend fun deleteFolder(uriString: String)
 }
 
+@Dao
+interface MediaServerDao {
+    @Query("SELECT * FROM media_servers ORDER BY lastSyncedAt DESC")
+    fun observeServers(): Flow<List<MediaServerEntity>>
+
+    @Query("SELECT * FROM media_servers")
+    suspend fun getAllServers(): List<MediaServerEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertServer(server: MediaServerEntity): Long
+
+    @Query("DELETE FROM media_servers WHERE id = :serverId")
+    suspend fun deleteServer(serverId: Long)
+}
+
 @Database(
     entities = [
         SeriesEntity::class,
@@ -158,9 +173,10 @@ interface ScanFolderDao {
         MediaFileEntity::class,
         UserOverrideEntity::class,
         MatchCacheEntity::class,
-        ScanFolderEntity::class
+        ScanFolderEntity::class,
+        MediaServerEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class FoxDatabase : RoomDatabase() {
@@ -170,4 +186,5 @@ abstract class FoxDatabase : RoomDatabase() {
     abstract fun userOverrideDao(): UserOverrideDao
     abstract fun matchCacheDao(): MatchCacheDao
     abstract fun scanFolderDao(): ScanFolderDao
+    abstract fun mediaServerDao(): MediaServerDao
 }

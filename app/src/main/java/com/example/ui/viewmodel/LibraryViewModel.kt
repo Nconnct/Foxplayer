@@ -8,9 +8,11 @@ import com.example.AppContainer
 import com.example.data.local.DuplicateDisplayMode
 import com.example.data.local.MediaFileEntity
 import com.example.data.local.MediaItemWithFiles
+import com.example.data.local.MediaServerEntity
 import com.example.data.local.ScanFolderEntity
 import com.example.data.local.SeriesWithItems
 import com.example.data.local.UserSettings
+import com.example.data.remote.MediaServerType
 import com.example.data.repository.ScanProgress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +43,7 @@ data class HomeUiState(
     val unsortedItems: List<MediaItemWithFiles> = emptyList(),
     val duplicateItems: List<MediaItemWithFiles> = emptyList(),
     val scanFolders: List<ScanFolderEntity> = emptyList(),
+    val mediaServers: List<MediaServerEntity> = emptyList(),
     val settings: UserSettings = UserSettings(),
     val activeFilter: LibraryFilter = LibraryFilter.ALL,
     val isScanning: Boolean = false,
@@ -70,6 +73,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         repo.unsortedItems,
         repo.duplicateItems,
         repo.scanFolders,
+        repo.mediaServers,
         settingsStore.settingsFlow,
         activeFilter,
         isScanning,
@@ -84,11 +88,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             unsortedItems = values[3] as List<MediaItemWithFiles>,
             duplicateItems = values[4] as List<MediaItemWithFiles>,
             scanFolders = values[5] as List<ScanFolderEntity>,
-            settings = values[6] as UserSettings,
-            activeFilter = values[7] as LibraryFilter,
-            isScanning = values[8] as Boolean,
-            scanProgress = values[9] as ScanProgress?,
-            identifyState = values[10] as IdentifyUiState
+            mediaServers = values[6] as List<MediaServerEntity>,
+            settings = values[7] as UserSettings,
+            activeFilter = values[8] as LibraryFilter,
+            isScanning = values[9] as Boolean,
+            scanProgress = values[10] as ScanProgress?,
+            identifyState = values[11] as IdentifyUiState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -184,6 +189,55 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun updateDuplicateMode(mode: DuplicateDisplayMode) {
         viewModelScope.launch {
             settingsStore.setDuplicateMode(mode)
+        }
+    }
+
+    fun addAndSyncMediaServer(
+        serverType: MediaServerType,
+        name: String,
+        baseUrl: String,
+        username: String,
+        secret: String,
+        onComplete: (Result<ScanProgress>) -> Unit
+    ) {
+        viewModelScope.launch {
+            isScanning.value = true
+            try {
+                val res = repo.addAndSyncMediaServer(serverType, name, baseUrl, username, secret) { p ->
+                    scanProgress.value = p
+                }
+                res.onSuccess { scanProgress.value = it }
+                onComplete(res)
+            } finally {
+                isScanning.value = false
+            }
+        }
+    }
+
+    fun syncMediaServer(server: MediaServerEntity) {
+        viewModelScope.launch {
+            isScanning.value = true
+            try {
+                val res = repo.syncMediaServer(server) { p -> scanProgress.value = p }
+                res.onSuccess { scanProgress.value = it }
+                res.onFailure { err ->
+                    scanProgress.value = ScanProgress("Sync failed", 0, 0, err.localizedMessage)
+                }
+            } finally {
+                isScanning.value = false
+            }
+        }
+    }
+
+    fun removeMediaServer(serverId: Long) {
+        viewModelScope.launch {
+            repo.removeMediaServer(serverId)
+        }
+    }
+
+    fun removeFolder(uriString: String) {
+        viewModelScope.launch {
+            repo.removeFolder(uriString)
         }
     }
 }

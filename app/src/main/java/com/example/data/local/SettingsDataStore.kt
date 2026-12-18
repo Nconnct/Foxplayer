@@ -44,6 +44,9 @@ data class UserSettings(
     val subtitleColor: SubtitleColorChoice = SubtitleColorChoice.WHITE,
     val subtitleBackdropAlpha: Float = 0.65f,
     val defaultPlaybackSpeed: Float = 1.0f,
+    val gesturesEnabled: Boolean = true,
+    val showPlayerClockBattery: Boolean = true,
+    val defaultAspectMode: String = "FIT",
     val favoriteKeys: Set<String> = emptySet(),
     val watchlistKeys: Set<String> = emptySet()
 )
@@ -59,6 +62,9 @@ class SettingsDataStore(private val context: Context) {
         val SUBTITLE_COLOR = stringPreferencesKey("subtitle_color")
         val SUBTITLE_BG_ALPHA = floatPreferencesKey("subtitle_bg_alpha")
         val DEFAULT_SPEED = floatPreferencesKey("default_speed")
+        val GESTURES_ENABLED = booleanPreferencesKey("gestures_enabled")
+        val SHOW_PLAYER_CLOCK_BATTERY = booleanPreferencesKey("show_player_clock_battery")
+        val DEFAULT_ASPECT_MODE = stringPreferencesKey("default_aspect_mode")
         val FAVORITE_KEYS = androidx.datastore.preferences.core.stringSetPreferencesKey("favorite_keys")
         val WATCHLIST_KEYS = androidx.datastore.preferences.core.stringSetPreferencesKey("watchlist_keys")
     }
@@ -79,6 +85,9 @@ class SettingsDataStore(private val context: Context) {
                 ?: SubtitleColorChoice.WHITE,
             subtitleBackdropAlpha = prefs[Keys.SUBTITLE_BG_ALPHA] ?: 0.65f,
             defaultPlaybackSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f,
+            gesturesEnabled = prefs[Keys.GESTURES_ENABLED] ?: true,
+            showPlayerClockBattery = prefs[Keys.SHOW_PLAYER_CLOCK_BATTERY] ?: true,
+            defaultAspectMode = prefs[Keys.DEFAULT_ASPECT_MODE] ?: "FIT",
             favoriteKeys = prefs[Keys.FAVORITE_KEYS] ?: emptySet(),
             watchlistKeys = prefs[Keys.WATCHLIST_KEYS] ?: emptySet()
         )
@@ -128,5 +137,17 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setDefaultSpeed(speed: Float) {
         context.dataStore.edit { it[Keys.DEFAULT_SPEED] = speed.coerceIn(0.5f, 2.0f) }
+    }
+
+    suspend fun setGesturesEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.GESTURES_ENABLED] = enabled }
+    }
+
+    suspend fun setShowPlayerClockBattery(show: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_PLAYER_CLOCK_BATTERY] = show }
+    }
+
+    suspend fun setDefaultAspectMode(mode: String) {
+        context.dataStore.edit { it[Keys.DEFAULT_ASPECT_MODE] = mode }
     }
 }

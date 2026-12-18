@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
 import com.example.data.local.DuplicateDisplayMode
+import com.example.data.local.MediaServerEntity
 import com.example.data.local.ScanFolderEntity
 import com.example.data.local.SubtitleColorChoice
 import com.example.data.local.SubtitleFontChoice
@@ -28,6 +29,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     )
 
     val folders: StateFlow<List<ScanFolderEntity>> = repo.scanFolders.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val servers: StateFlow<List<MediaServerEntity>> = repo.mediaServers.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
@@ -69,6 +76,29 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setSubtitleBackdropAlpha(alpha: Float) {
         viewModelScope.launch { settingsStore.setSubtitleBackdropAlpha(alpha) }
+    }
+
+    fun setDefaultPlaybackSpeed(speed: Float) {
+        viewModelScope.launch { settingsStore.setDefaultSpeed(speed) }
+    }
+
+    fun setGesturesEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setGesturesEnabled(enabled) }
+    }
+
+    fun setShowPlayerClockBattery(show: Boolean) {
+        viewModelScope.launch { settingsStore.setShowPlayerClockBattery(show) }
+    }
+
+    fun setDefaultAspectMode(mode: String) {
+        viewModelScope.launch { settingsStore.setDefaultAspectMode(mode) }
+    }
+
+    fun clearMatchCache() {
+        viewModelScope.launch {
+            repo.clearMatchCache()
+            _statusMessage.value = "Match cache cleared"
+        }
     }
 
     fun refreshAllPosters() {

@@ -1,12 +1,15 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -19,9 +22,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.theme.AiSparkEmerald
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.FoxAmber
@@ -110,28 +121,89 @@ fun AiMatchPill(
     }
 }
 
+/**
+ * FoxPlayer icon mark with integrated Play button triangle badge.
+ */
 @Composable
-fun FoxWordmark(modifier: Modifier = Modifier) {
+fun FoxPlayLogoMark(
+    size: Dp = 40.dp,
+    isCircular: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val shape = if (isCircular) CircleShape else RoundedCornerShape(18.dp)
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = shape,
+            color = Color(0xFF14151B),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+            shadowElevation = 6.dp
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_foxplayer_logo_1797542030179),
+                    contentDescription = "FoxPlayer logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(shape)
+                )
+                // Crisp bottom-right crimson-amber Play button overlay on the logo
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding((size * 0.05f))
+                        .size((size * 0.40f).coerceAtLeast(15.dp)),
+                    shape = CircleShape,
+                    color = NetflixCrimson,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
+                    shadowElevation = 3.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size((size * 0.27f).coerceAtLeast(10.dp))
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FoxWordmark(
+    showBadge: Boolean = true,
+    fontScale: Float = 1f,
+    modifier: Modifier = Modifier
+) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Surface(
-            shape = RoundedCornerShape(7.dp),
-            color = NetflixCrimson,
-            shadowElevation = 4.dp
-        ) {
-            Box(
-                modifier = Modifier.size(28.dp),
-                contentAlignment = Alignment.Center
+        if (showBadge) {
+            Surface(
+                shape = RoundedCornerShape(7.dp),
+                color = NetflixCrimson,
+                shadowElevation = 4.dp
             ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = "FoxPlayer logo",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(
+                    modifier = Modifier.size((26f * fontScale).dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "FoxPlayer Play Logo",
+                        tint = Color.White,
+                        modifier = Modifier.size((18f * fontScale).dp)
+                    )
+                }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -139,15 +211,34 @@ fun FoxWordmark(modifier: Modifier = Modifier) {
                 text = "FOX",
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontFamily = MaterialTheme.typography.displayLarge.fontFamily,
-                    letterSpacing = 1.6.dp.value.let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp) }
+                    fontSize = MaterialTheme.typography.titleLarge.fontSize * fontScale,
+                    letterSpacing = TextUnit(1.5f, TextUnitType.Sp)
                 ),
                 color = Color.White
             )
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .background(
+                        Brush.linearGradient(listOf(NetflixCrimson, FoxAmber)),
+                        CircleShape
+                    )
+                    .padding(2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size((11f * fontScale).dp)
+                )
+            }
             Text(
                 text = "PLAYER",
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontFamily = MaterialTheme.typography.displayLarge.fontFamily,
-                    letterSpacing = 2.0f.let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp) }
+                    fontSize = MaterialTheme.typography.titleLarge.fontSize * fontScale,
+                    letterSpacing = TextUnit(1.8f, TextUnitType.Sp)
                 ),
                 color = FoxAmber
             )

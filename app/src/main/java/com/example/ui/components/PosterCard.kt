@@ -51,6 +51,7 @@ fun PosterCard(
     title: String,
     posterUrl: String?,
     subtitle: String? = null,
+    rating: Double? = null,
     qualityTag: String? = null,
     versionCount: Int = 1,
     showVersionPill: Boolean = true,
@@ -63,7 +64,7 @@ fun PosterCard(
     Column(
         modifier = modifier
             .width(cardWidth)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
@@ -71,7 +72,7 @@ fun PosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f),
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(10.dp),
             color = ObsidianElevated,
             border = BorderStroke(0.6.dp, BorderHairline),
             tonalElevation = 4.dp
@@ -98,57 +99,54 @@ fun PosterCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(48.dp)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, ObsidianBg.copy(alpha = 0.88f))
+                                listOf(Color.Transparent, ObsidianBg.copy(alpha = 0.85f))
                             )
                         )
                 )
 
-                // Top-left quality + AI badge
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (!qualityTag.isNullOrBlank()) {
-                        QualityBadgePill(
-                            label = qualityTag,
-                            accentColor = if (qualityTag == "4K" || qualityTag == "HDR" || qualityTag == "DV") {
-                                FoxAmber
-                            } else {
-                                Color.White
-                            }
-                        )
-                    }
-                    if (isAiRecognized) {
-                        AiMatchPill()
-                    }
-                }
-
-                // Top-right Clean Version Pill (2v)
-                if (showVersionPill && versionCount > 1) {
-                    VersionCountPill(
-                        count = versionCount,
+                // Top-left compact quality tag (when clean)
+                if (!qualityTag.isNullOrBlank()) {
+                    QualityBadgePill(
+                        label = qualityTag,
+                        accentColor = if (qualityTag == "4K" || qualityTag == "HDR" || qualityTag == "DV") {
+                            FoxAmber
+                        } else {
+                            Color.White
+                        },
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
+                            .align(Alignment.TopStart)
                             .padding(6.dp)
                     )
                 }
 
-                if (!subtitle.isNullOrBlank()) {
+                // Top-right Clean Version Pill (2v) or AI pill
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (isAiRecognized && versionCount <= 1) {
+                        AiMatchPill()
+                    }
+                    if (showVersionPill && versionCount > 1) {
+                        VersionCountPill(count = versionCount)
+                    }
+                }
+
+                // Bottom-right score rating (matching reference "8.5")
+                if (rating != null && rating > 0.0) {
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = String.format(java.util.Locale.US, "%.1f", rating),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .align(Alignment.BottomEnd)
+                            .padding(horizontal = 7.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -157,11 +155,21 @@ fun PosterCard(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onBackground,
+            color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp)
         )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 1.dp)
+            )
+        }
     }
 }
 

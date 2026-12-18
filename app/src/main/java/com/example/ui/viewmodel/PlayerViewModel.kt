@@ -32,12 +32,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _nextEpisodeId = MutableStateFlow<Long?>(null)
     val nextEpisodeId: StateFlow<Long?> = _nextEpisodeId.asStateFlow()
 
-    fun loadMediaItem(mediaItemId: Long) {
+    private val _prevEpisodeId = MutableStateFlow<Long?>(null)
+    val prevEpisodeId: StateFlow<Long?> = _prevEpisodeId.asStateFlow()
+
+    private val _seriesEpisodes = MutableStateFlow<List<MediaItemWithFiles>>(emptyList())
+    val seriesEpisodes: StateFlow<List<MediaItemWithFiles>> = _seriesEpisodes.asStateFlow()
+
+    private val _authHeaders = MutableStateFlow<Map<String, String>>(emptyMap())
+    val authHeaders: StateFlow<Map<String, String>> = _authHeaders.asStateFlow()
+
+    fun loadMediaItem(mediaItemId: Long, overrideUrl: String? = null) {
         viewModelScope.launch {
             val loaded = repo.getItem(mediaItemId)
             _mediaItem.value = loaded
+            val targetUrl = overrideUrl ?: loaded?.primaryFile?.sourcePath
+            _authHeaders.value = if (targetUrl != null && targetUrl.startsWith("http")) {
+                repo.getAuthHeadersForUrl(targetUrl)
+            } else {
+                emptyMap()
+            }
 
-            // Find next episode if episodic
             val seriesId = loaded?.item?.seriesId
             if (seriesId != null) {
                 repo.observeSeries(seriesId).collect { seriesWithItems ->
@@ -45,12 +59,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         compareBy<MediaItemWithFiles> { it.item.season ?: 999 }
                             .thenBy { it.item.episodeStart ?: 999 }
                     )
+                    _seriesEpisodes.value = episodes
                     val curIdx = episodes.indexOfFirst { it.item.id == mediaItemId }
+                    _prevEpisodeId.value = if (curIdx > 0) episodes[curIdx - 1].item.id else null
                     _nextEpisodeId.value = if (curIdx >= 0 && curIdx + 1 < episodes.size) {
                         episodes[curIdx + 1].item.id
                     } else null
                 }
             } else {
+                _seriesEpisodes.value = emptyList()
+                _prevEpisodeId.value = null
                 _nextEpisodeId.value = null
             }
         }

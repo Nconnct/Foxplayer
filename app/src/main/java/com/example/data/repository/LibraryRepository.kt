@@ -9,12 +9,15 @@ import com.example.data.local.MatchCacheEntity
 import com.example.data.local.MediaFileEntity
 import com.example.data.local.MediaItemEntity
 import com.example.data.local.MediaItemWithFiles
+import com.example.data.local.MediaServerEntity
 import com.example.data.local.ScanFolderEntity
 import com.example.data.local.SeriesEntity
 import com.example.data.local.SeriesWithItems
 import com.example.data.local.SettingsDataStore
 import com.example.data.local.UserOverrideEntity
 import com.example.data.remote.EnrichedArtwork
+import com.example.data.remote.MediaServerClient
+import com.example.data.remote.MediaServerType
 import com.example.data.remote.PosterEnrichmentService
 import com.example.data.scanner.SafMediaScanner
 import com.example.data.scanner.ScannedVideoFile
@@ -42,6 +45,7 @@ class LibraryRepository(
     private val scanner: SafMediaScanner,
     private val aiRepo: AiRecognitionRepository,
     private val posterService: PosterEnrichmentService,
+    private val serverClient: MediaServerClient,
     private val settingsDataStore: SettingsDataStore
 ) {
     private val seriesDao = db.seriesDao()
@@ -50,6 +54,7 @@ class LibraryRepository(
     private val overrideDao = db.userOverrideDao()
     private val matchCacheDao = db.matchCacheDao()
     private val folderDao = db.scanFolderDao()
+    private val serverDao = db.mediaServerDao()
 
     val seriesList: Flow<List<SeriesWithItems>> = seriesDao.observeAllSeriesWithEpisodes()
     val movies: Flow<List<MediaItemWithFiles>> = itemDao.observeMovies()
@@ -58,6 +63,7 @@ class LibraryRepository(
     val unsortedItems: Flow<List<MediaItemWithFiles>> = itemDao.observeUnsortedMedia()
     val duplicateItems: Flow<List<MediaItemWithFiles>> = itemDao.observeDuplicateItems()
     val scanFolders: Flow<List<ScanFolderEntity>> = folderDao.observeFolders()
+    val mediaServers: Flow<List<MediaServerEntity>> = serverDao.observeServers()
 
     fun observeSeries(seriesId: Long): Flow<SeriesWithItems?> = seriesDao.observeSeriesWithEpisodes(seriesId)
     fun observeItem(itemId: Long): Flow<MediaItemWithFiles?> = itemDao.observeItemWithFiles(itemId)
@@ -102,6 +108,55 @@ class LibraryRepository(
             allScanned.addAll(files)
         }
         ingestScannedFiles(allScanned, onProgress)
+    }
+
+    suspend fun addAndSyncMediaServer(
+        serverType: MediaServerType,
+        name: String,
+        baseUrl: String,
+        username: String,
+        secret: String,
+        onProgress: (ScanProgress) -> Unit
+    ): Result<ScanProgress> = withContext(Dispatchers.IO) {
+        onProgress(ScanProgress("Connecting to ${serverType.displayName}…", 0, 0))
+        val res = serverClient.fetchServerLibrary(serverType, name, baseUrl, username, secret)
+        val syncResult = res.getOrElse { return@withContext Result.failure(it) }
+        serverDao.upsertServer(syncResult.server)
+        val scanResult = ingestScannedFiles(syncResult.videos, onProgress)
+        Result.success(scanResult)
+    }
+
+    suspend fun syncMediaServer(
+        server: MediaServerEntity,
+        onProgress: (ScanProgress) -> Unit
+    ): Result<ScanProgress> = withContext(Dispatchers.IO) {
+        val type = MediaServerType.entries.firstOrNull { it.id == server.serverType } ?: MediaServerType.HTTP
+        onProgress(ScanProgress("Syncing ${server.name}…", 0, 0))
+        val res = serverClient.fetchServerLibrary(type, server.name, server.baseUrl, server.username, server.secret)
+        val syncResult = res.getOrElse { return@withContext Result.failure(it) }
+        serverDao.upsertServer(syncResult.server.copy(id = server.id, lastSyncedAt = System.currentTimeMillis()))
+        val scanResult = ingestScannedFiles(syncResult.videos, onProgress)
+        Result.success(scanResult)
+    }
+
+    suspend fun removeMediaServer(serverId: Long) = withContext(Dispatchers.IO) {
+        serverDao.deleteServer(serverId)
+    }
+
+    suspend fun clearMatchCache() = withContext(Dispatchers.IO) {
+        matchCacheDao.clearCache()
+    }
+
+    suspend fun getAuthHeadersForUrl(url: String): Map<String, String> = withContext(Dispatchers.IO) {
+        val servers = serverDao.getAllServers()
+        val matched = servers.firstOrNull { url.startsWith(it.baseUrl, ignoreCase = true) } ?: return@withContext emptyMap()
+        if (matched.serverType == MediaServerType.WEBDAV.id && matched.username.isNotBlank()) {
+            mapOf("Authorization" to okhttp3.Credentials.basic(matched.username, matched.secret))
+        } else if (matched.authToken.isNotBlank() && (matched.serverType == MediaServerType.JELLYFIN.id || matched.serverType == MediaServerType.EMBY.id)) {
+            mapOf("X-Emby-Token" to matched.authToken)
+        } else {
+            emptyMap()
+        }
     }
 
     private suspend fun ingestScannedFiles(
