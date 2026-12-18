@@ -4,7 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
+import com.example.data.local.DecoderMode
+import com.example.data.local.EqualizerPreset
 import com.example.data.local.MediaItemWithFiles
+import com.example.data.local.PictureColorProfile
+import com.example.data.local.PictureQualityMode
 import com.example.data.local.SubtitleColorChoice
 import com.example.data.local.SubtitleFontChoice
 import com.example.data.local.UserSettings
@@ -107,5 +111,41 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateAutoPlayNextEpisode(enabled: Boolean) {
         viewModelScope.launch { settingsStore.setAutoPlayNextEpisode(enabled) }
+    }
+
+    fun updateDecoderMode(mode: DecoderMode) {
+        viewModelScope.launch { settingsStore.setDecoderMode(mode) }
+    }
+
+    fun updateHardwareAcceleration(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setHardwareAccelerationEnabled(enabled) }
+    }
+
+    fun updatePictureQualityMode(mode: PictureQualityMode) {
+        viewModelScope.launch { settingsStore.setPictureQualityMode(mode) }
+    }
+
+    fun updatePictureColorProfile(profile: PictureColorProfile) {
+        viewModelScope.launch { settingsStore.setPictureColorProfile(profile) }
+    }
+
+    fun updateVolumeBoostPercent(percent: Int) {
+        viewModelScope.launch { settingsStore.setVolumeBoostPercent(percent) }
+    }
+
+    fun updateEqualizerEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setEqualizerEnabled(enabled) }
+    }
+
+    fun updateEqualizerPreset(preset: EqualizerPreset) {
+        viewModelScope.launch { settingsStore.setEqualizerPreset(preset) }
+    }
+
+    fun updateEqualizerBand(bandIndex: Int, levelMb: Int) {
+        val current = settings.value.equalizerBandsMb.toMutableList()
+        if (bandIndex in current.indices) {
+            current[bandIndex] = levelMb.coerceIn(-1200, 1200)
+            viewModelScope.launch { settingsStore.setEqualizerBands(current) }
+        }
     }
 }

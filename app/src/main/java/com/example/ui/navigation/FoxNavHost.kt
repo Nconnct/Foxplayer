@@ -338,6 +338,13 @@ fun FoxNavHost() {
                             onHoldSpeedChange = settingsVm::setHoldPlaybackSpeed,
                             onSeekStepChange = settingsVm::setDoubleTapSeekSeconds,
                             onToggleAutoNext = settingsVm::setAutoPlayNextEpisode,
+                            onDecoderModeChange = settingsVm::setDecoderMode,
+                            onHardwareAccelerationChange = settingsVm::setHardwareAccelerationEnabled,
+                            onPictureQualityChange = settingsVm::setPictureQualityMode,
+                            onPictureColorProfileChange = settingsVm::setPictureColorProfile,
+                            onVolumeBoostChange = settingsVm::setVolumeBoostPercent,
+                            onEqualizerEnabledChange = settingsVm::setEqualizerEnabled,
+                            onEqualizerPresetChange = settingsVm::setEqualizerPreset,
                             onRefreshPosters = settingsVm::refreshAllPosters,
                             onClearMatchCache = settingsVm::clearMatchCache,
                             onOpenCleanup = { navController.navigate(FoxRoute.Cleanup) },
@@ -441,7 +448,15 @@ fun FoxNavHost() {
                             onUpdateSubtitleAlpha = playerVm::updateSubtitleBackdropAlpha,
                             onUpdateHoldSpeed = playerVm::updateHoldPlaybackSpeed,
                             onUpdateSeekStepSeconds = playerVm::updateDoubleTapSeekSeconds,
-                            onUpdateAutoNext = playerVm::updateAutoPlayNextEpisode
+                            onUpdateAutoNext = playerVm::updateAutoPlayNextEpisode,
+                            onUpdateDecoderMode = playerVm::updateDecoderMode,
+                            onUpdateHardwareAcceleration = playerVm::updateHardwareAcceleration,
+                            onUpdatePictureQualityMode = playerVm::updatePictureQualityMode,
+                            onUpdatePictureColorProfile = playerVm::updatePictureColorProfile,
+                            onUpdateVolumeBoostPercent = playerVm::updateVolumeBoostPercent,
+                            onUpdateEqualizerEnabled = playerVm::updateEqualizerEnabled,
+                            onUpdateEqualizerPreset = playerVm::updateEqualizerPreset,
+                            onUpdateEqualizerBand = playerVm::updateEqualizerBand
                         )
                     }
                 }

@@ -28,9 +28,11 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
@@ -83,8 +85,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.AppThemeMode
+import com.example.data.local.DecoderMode
 import com.example.data.local.DuplicateDisplayMode
+import com.example.data.local.EqualizerPreset
 import com.example.data.local.MediaServerEntity
+import com.example.data.local.PictureColorProfile
+import com.example.data.local.PictureQualityMode
 import com.example.data.local.ScanFolderEntity
 import com.example.data.local.SubtitleColorChoice
 import com.example.data.local.SubtitleFontChoice
@@ -98,6 +104,7 @@ import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.subtitleFontFamily
+import kotlin.math.roundToInt
 
 private enum class SettingsSheetType {
     NONE,
@@ -106,6 +113,8 @@ private enum class SettingsSheetType {
     RESOURCE,
     AI_AND_TMDB,
     PLAYBACK_SPEED,
+    ENGINE_QUALITY,
+    AUDIO_EQUALIZER,
     PLAYER_UI,
     ASPECT_MODE,
     SUBTITLE_FONT,
@@ -135,6 +144,13 @@ fun SettingsScreen(
     onHoldSpeedChange: (Float) -> Unit,
     onSeekStepChange: (Int) -> Unit,
     onToggleAutoNext: (Boolean) -> Unit,
+    onDecoderModeChange: (DecoderMode) -> Unit,
+    onHardwareAccelerationChange: (Boolean) -> Unit,
+    onPictureQualityChange: (PictureQualityMode) -> Unit,
+    onPictureColorProfileChange: (PictureColorProfile) -> Unit,
+    onVolumeBoostChange: (Int) -> Unit,
+    onEqualizerEnabledChange: (Boolean) -> Unit,
+    onEqualizerPresetChange: (EqualizerPreset) -> Unit,
     onRefreshPosters: () -> Unit,
     onClearMatchCache: () -> Unit,
     onOpenCleanup: () -> Unit,
@@ -407,7 +423,7 @@ fun SettingsScreen(
                 )
             }
 
-            // Grouped Section 2 (Playback / Player UI / Aspect / Subtitle & Audio)
+            // Grouped Section 2 (Playback / HW-SW & Max Quality / Equalizer & 300% Boost / Player UI / Aspect / Subtitle)
             item {
                 SettingsGroupCard(
                     rows = listOf(
@@ -417,6 +433,20 @@ fun SettingsScreen(
                             trailingSummary = "${settings.defaultPlaybackSpeed}x • Hold ${settings.holdPlaybackSpeed}x",
                             testTag = "settings_row_playback",
                             onClick = { activeSheet = SettingsSheetType.PLAYBACK_SPEED }
+                        ),
+                        SettingsRowItem(
+                            icon = Icons.Filled.Memory,
+                            title = "Decoder & Picture Quality",
+                            trailingSummary = "${settings.decoderMode.shortLabel} • ${settings.pictureQualityMode.shortLabel}",
+                            testTag = "settings_row_decoder_quality",
+                            onClick = { activeSheet = SettingsSheetType.ENGINE_QUALITY }
+                        ),
+                        SettingsRowItem(
+                            icon = Icons.Filled.Equalizer,
+                            title = "Equalizer & Volume Boost",
+                            trailingSummary = "${settings.volumeBoostPercent}% • ${if (settings.equalizerEnabled) settings.equalizerPreset.label else "EQ Off"}",
+                            testTag = "settings_row_audio_eq",
+                            onClick = { activeSheet = SettingsSheetType.AUDIO_EQUALIZER }
                         ),
                         SettingsRowItem(
                             icon = Icons.Filled.Tune,
@@ -434,7 +464,7 @@ fun SettingsScreen(
                         ),
                         SettingsRowItem(
                             icon = Icons.Filled.Subtitles,
-                            title = "Subtitle & Audio",
+                            title = "Subtitle Styling",
                             trailingSummary = "${settings.subtitleFont.label.substringBefore(" ")} • ${settings.subtitleSizeSp.toInt()}sp",
                             testTag = "settings_row_subtitles",
                             onClick = { activeSheet = SettingsSheetType.SUBTITLE_FONT }
@@ -747,6 +777,147 @@ fun SettingsScreen(
                                 onCheckedChange = onToggleAutoNext,
                                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = foxColors.accentEmerald)
                             )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+
+                SettingsSheetType.ENGINE_QUALITY -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Hardware Acceleration & Quality", style = MaterialTheme.typography.titleLarge, color = foxColors.textPrimary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Hardware Acceleration", style = MaterialTheme.typography.titleMedium, color = foxColors.textPrimary)
+                                Text("Use dedicated GPU/SoC hardware codecs", style = MaterialTheme.typography.labelSmall, color = foxColors.textSecondary)
+                            }
+                            Switch(
+                                checked = settings.hardwareAccelerationEnabled && settings.decoderMode != DecoderMode.SW,
+                                onCheckedChange = onHardwareAccelerationChange,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = foxColors.accentEmerald)
+                            )
+                        }
+                        Text("Video Decoder Engine", style = MaterialTheme.typography.titleSmall, color = foxColors.accentCoral)
+                        DecoderMode.entries.forEach { mode ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onDecoderModeChange(mode) }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = settings.decoderMode == mode,
+                                    onClick = { onDecoderModeChange(mode) },
+                                    colors = RadioButtonDefaults.colors(selectedColor = NetflixCrimson, unselectedColor = foxColors.textSecondary)
+                                )
+                                Column(modifier = Modifier.padding(start = 6.dp)) {
+                                    Text(mode.label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = foxColors.textPrimary)
+                                    Text(mode.description, style = MaterialTheme.typography.labelSmall, color = foxColors.textSecondary)
+                                }
+                            }
+                        }
+                        Text("Picture Quality", style = MaterialTheme.typography.titleSmall, color = foxColors.accentCoral)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(PictureQualityMode.entries) { qMode ->
+                                FilterChip(
+                                    selected = settings.pictureQualityMode == qMode,
+                                    onClick = { onPictureQualityChange(qMode) },
+                                    label = { Text(qMode.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = foxColors.accentCoral,
+                                        selectedLabelColor = Color.Black,
+                                        containerColor = foxColors.cardSurface,
+                                        labelColor = foxColors.textSecondary
+                                    )
+                                )
+                            }
+                        }
+                        Text("Picture Color Enhancement", style = MaterialTheme.typography.titleSmall, color = foxColors.textPrimary)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(PictureColorProfile.entries) { prof ->
+                                FilterChip(
+                                    selected = settings.pictureColorProfile == prof,
+                                    onClick = { onPictureColorProfileChange(prof) },
+                                    label = { Text(prof.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = NetflixCrimson,
+                                        selectedLabelColor = Color.White,
+                                        containerColor = foxColors.cardSurface,
+                                        labelColor = foxColors.textSecondary
+                                    )
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+
+                SettingsSheetType.AUDIO_EQUALIZER -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Equalizer & 300% Volume Boost", style = MaterialTheme.typography.titleLarge, color = foxColors.textPrimary)
+                        Text("Default Volume Boost: ${settings.volumeBoostPercent}%", style = MaterialTheme.typography.titleSmall, color = foxColors.accentEmerald)
+                        Slider(
+                            value = settings.volumeBoostPercent.toFloat(),
+                            onValueChange = { onVolumeBoostChange(((it / 5f).roundToInt() * 5).coerceIn(100, 300)) },
+                            valueRange = 100f..300f,
+                            colors = SliderDefaults.colors(thumbColor = foxColors.accentEmerald, activeTrackColor = foxColors.accentEmerald)
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(listOf(100, 150, 200, 250, 300)) { pct ->
+                                FilterChip(
+                                    selected = settings.volumeBoostPercent == pct,
+                                    onClick = { onVolumeBoostChange(pct) },
+                                    label = { Text("$pct%") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = foxColors.accentEmerald,
+                                        selectedLabelColor = Color.Black,
+                                        containerColor = foxColors.cardSurface,
+                                        labelColor = foxColors.textSecondary
+                                    )
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Enable 5-Band Equalizer", style = MaterialTheme.typography.titleMedium, color = foxColors.textPrimary)
+                            Switch(
+                                checked = settings.equalizerEnabled,
+                                onCheckedChange = onEqualizerEnabledChange,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = foxColors.accentCoral)
+                            )
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(EqualizerPreset.entries.filter { it != EqualizerPreset.CUSTOM }) { preset ->
+                                FilterChip(
+                                    selected = settings.equalizerPreset == preset && settings.equalizerEnabled,
+                                    onClick = { onEqualizerPresetChange(preset) },
+                                    label = { Text(preset.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = foxColors.accentCoral,
+                                        selectedLabelColor = Color.Black,
+                                        containerColor = foxColors.cardSurface,
+                                        labelColor = foxColors.textSecondary
+                                    )
+                                )
+                            }
                         }
                         Spacer(Modifier.height(16.dp))
                     }

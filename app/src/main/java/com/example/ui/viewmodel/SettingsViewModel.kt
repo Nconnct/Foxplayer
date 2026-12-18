@@ -5,8 +5,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
 import com.example.data.local.AppThemeMode
+import com.example.data.local.DecoderMode
 import com.example.data.local.DuplicateDisplayMode
+import com.example.data.local.EqualizerPreset
 import com.example.data.local.MediaServerEntity
+import com.example.data.local.PictureColorProfile
+import com.example.data.local.PictureQualityMode
 import com.example.data.local.ScanFolderEntity
 import com.example.data.local.SubtitleColorChoice
 import com.example.data.local.SubtitleFontChoice
@@ -109,6 +113,34 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setAutoPlayNextEpisode(enabled: Boolean) {
         viewModelScope.launch { settingsStore.setAutoPlayNextEpisode(enabled) }
+    }
+
+    fun setDecoderMode(mode: DecoderMode) {
+        viewModelScope.launch { settingsStore.setDecoderMode(mode) }
+    }
+
+    fun setHardwareAccelerationEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setHardwareAccelerationEnabled(enabled) }
+    }
+
+    fun setPictureQualityMode(mode: PictureQualityMode) {
+        viewModelScope.launch { settingsStore.setPictureQualityMode(mode) }
+    }
+
+    fun setPictureColorProfile(profile: PictureColorProfile) {
+        viewModelScope.launch { settingsStore.setPictureColorProfile(profile) }
+    }
+
+    fun setVolumeBoostPercent(percent: Int) {
+        viewModelScope.launch { settingsStore.setVolumeBoostPercent(percent) }
+    }
+
+    fun setEqualizerEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setEqualizerEnabled(enabled) }
+    }
+
+    fun setEqualizerPreset(preset: EqualizerPreset) {
+        viewModelScope.launch { settingsStore.setEqualizerPreset(preset) }
     }
 
     fun clearMatchCache() {

@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
-import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -58,6 +57,8 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.CropFree
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Flip
@@ -102,6 +103,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -146,16 +148,24 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.compose.ContentFrame
+import com.example.data.local.DecoderMode
+import com.example.data.local.EqualizerPreset
 import com.example.data.local.MediaItemWithFiles
+import com.example.data.local.PictureColorProfile
+import com.example.data.local.PictureQualityMode
 import com.example.data.local.SubtitleColorChoice
 import com.example.data.local.SubtitleFontChoice
 import com.example.data.local.UserSettings
 import com.example.data.scanner.VideoFormatCatalog
+import com.example.ui.player.PlayerAudioDspController
+import com.example.ui.player.applyPictureQualityTrackParameters
+import com.example.ui.player.buildFoxLoadControl
+import com.example.ui.player.buildFoxRenderersFactory
 import com.example.ui.components.AutoPlayNextGlassCard
 import com.example.ui.components.DoubleTapSeekGlassBadge
 import com.example.ui.components.GlassGroupIconButton
@@ -226,7 +236,15 @@ fun PlayerScreen(
     onUpdateSubtitleAlpha: (Float) -> Unit,
     onUpdateHoldSpeed: (Float) -> Unit,
     onUpdateSeekStepSeconds: (Int) -> Unit,
-    onUpdateAutoNext: (Boolean) -> Unit
+    onUpdateAutoNext: (Boolean) -> Unit,
+    onUpdateDecoderMode: (DecoderMode) -> Unit,
+    onUpdateHardwareAcceleration: (Boolean) -> Unit,
+    onUpdatePictureQualityMode: (PictureQualityMode) -> Unit,
+    onUpdatePictureColorProfile: (PictureColorProfile) -> Unit,
+    onUpdateVolumeBoostPercent: (Int) -> Unit,
+    onUpdateEqualizerEnabled: (Boolean) -> Unit,
+    onUpdateEqualizerPreset: (EqualizerPreset) -> Unit,
+    onUpdateEqualizerBand: (Int, Int) -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -238,16 +256,28 @@ fun PlayerScreen(
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent("FoxPlayer/1.0")
     }
-    val player = remember(context) {
+
+    var pendingResumePositionMs by remember(mediaItem?.item?.id, overrideFileUri) { mutableLongStateOf(-1L) }
+    var activeVideoDecoderName by remember { mutableStateOf<String?>(null) }
+
+    val decoderEngineKey = remember(settings.decoderMode, settings.hardwareAccelerationEnabled) {
+        Pair(settings.decoderMode, settings.hardwareAccelerationEnabled)
+    }
+
+    val player = remember(context, decoderEngineKey) {
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
         val extractorsFactory = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
             .setConstantBitrateSeekingAlwaysEnabled(true)
-        val renderersFactory = DefaultRenderersFactory(context)
-            .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+        val renderersFactory = buildFoxRenderersFactory(
+            context = context,
+            decoderMode = settings.decoderMode,
+            hardwareAccelerationEnabled = settings.hardwareAccelerationEnabled,
+            highQualityAudio = settings.pictureQualityMode == PictureQualityMode.MAXIMUM
+        )
         ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory))
+            .setLoadControl(buildFoxLoadControl(settings.pictureQualityMode))
             .build()
     }
 
@@ -285,10 +315,10 @@ fun PlayerScreen(
     var isMirrored by remember { mutableStateOf(false) }
     var nightFilterLevel by remember { mutableIntStateOf(0) } // 0=Off, 1=Warm Eye Care, 2=Late Night Dim
 
-    // Audio Mute & Volume Boost (LoudnessEnhancer)
+    // Audio Mute, Volume Boost (100%..300%) & 5-Band Equalizer
     var isMuted by remember { mutableStateOf(false) }
-    var audioBoostGainMb by remember { mutableIntStateOf(0) } // 0, 350, 700, 1000 mB
     var audioSessionId by remember { mutableIntStateOf(C.AUDIO_SESSION_ID_UNSET) }
+    val audioDspController = remember { PlayerAudioDspController() }
 
     // Repeat One / A-B Loop / Sleep Timer / Bookmarks / Auto-Next Countdown
     var repeatOne by remember { mutableStateOf(false) }
@@ -346,7 +376,7 @@ fun PlayerScreen(
         }
     }
 
-    // Immersive landscape mode + system bars hiding
+    // Immersive landscape mode + system bars hiding (independent of HW/SW player recreation)
     DisposableEffect(activity) {
         val window = activity?.window
         val origBrightness = window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -359,11 +389,6 @@ fun PlayerScreen(
             }
         }
         onDispose {
-            val item = mediaItem?.item
-            if (item != null && player.duration > 0L) {
-                onSaveProgress(item.id, player.currentPosition, player.duration)
-            }
-            player.release()
             activity?.requestedOrientation = origOrientation
             window?.let { w ->
                 val lp = w.attributes
@@ -374,33 +399,40 @@ fun PlayerScreen(
         }
     }
 
-    // Real audio volume boost via Android LoudnessEnhancer
-    DisposableEffect(audioSessionId, audioBoostGainMb) {
-        var enhancer: LoudnessEnhancer? = null
-        if (audioBoostGainMb > 0 && audioSessionId > 0) {
-            runCatching {
-                enhancer = LoudnessEnhancer(audioSessionId).apply {
-                    setTargetGain(audioBoostGainMb)
-                    enabled = true
-                }
-            }
-        }
-        onDispose {
-            runCatching { enhancer?.release() }
-        }
+    // Real audio Equalizer + 300% Volume Boost via PlayerAudioDspController
+    DisposableEffect(audioDspController) {
+        onDispose { audioDspController.release() }
+    }
+    LaunchedEffect(
+        audioSessionId,
+        settings.volumeBoostPercent,
+        settings.equalizerEnabled,
+        settings.equalizerBandsMb
+    ) {
+        audioDspController.sync(
+            audioSessionId = audioSessionId,
+            volumeBoostPercent = settings.volumeBoostPercent,
+            equalizerEnabled = settings.equalizerEnabled,
+            equalizerBandsMb = settings.equalizerBandsMb
+        )
+    }
+
+    // Apply Maximum Picture Quality & bitrate track parameters live
+    LaunchedEffect(player, settings.pictureQualityMode) {
+        applyPictureQualityTrackParameters(player, settings.pictureQualityMode)
     }
 
     // Sync Repeat Mode
-    LaunchedEffect(repeatOne) {
+    LaunchedEffect(repeatOne, player) {
         player.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
 
     // Sync Mute state
-    LaunchedEffect(isMuted) {
+    LaunchedEffect(isMuted, player) {
         player.volume = if (isMuted) 0f else 1f
     }
 
-    // Orientation toggle from left floating pill
+    // Orientation toggle from top bar
     LaunchedEffect(isPortraitMode, activity) {
         activity?.requestedOrientation = if (isPortraitMode) {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -409,8 +441,11 @@ fun PlayerScreen(
         }
     }
 
-    // Attach Player listener
+    // Attach Player listener, AnalyticsListener & release player cleanly on HW/SW swap or exit
     DisposableEffect(player) {
+        if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
+            audioSessionId = player.audioSessionId
+        }
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
@@ -445,20 +480,57 @@ fun PlayerScreen(
                 playerError = error.localizedMessage ?: "Unable to play this video format."
             }
         }
+        val analyticsListener = object : AnalyticsListener {
+            override fun onVideoDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long
+            ) {
+                activeVideoDecoderName = decoderName
+            }
+
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: androidx.media3.common.Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?
+            ) {
+                if (decoderReuseEvaluation != null) {
+                    activeVideoDecoderName = decoderReuseEvaluation.decoderName
+                }
+            }
+        }
         player.addListener(listener)
-        onDispose { player.removeListener(listener) }
+        player.addAnalyticsListener(analyticsListener)
+        onDispose {
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            if (pos > 0L) {
+                pendingResumePositionMs = pos
+            }
+            val item = mediaItem?.item
+            if (item != null && player.duration > 0L) {
+                onSaveProgress(item.id, pos, player.duration)
+            }
+            player.removeListener(listener)
+            player.removeAnalyticsListener(analyticsListener)
+            player.release()
+        }
     }
 
-    // Load video + optional HTTP auth headers + external subtitle + resume position
+    // Load video + optional HTTP auth headers + external subtitle + resume position (including HW/SW hot swap)
     val targetUriString = overrideFileUri ?: mediaItem?.primaryFile?.sourcePath
-    LaunchedEffect(targetUriString, externalSubtitleUri, authHeaders) {
+    LaunchedEffect(player, targetUriString, externalSubtitleUri, authHeaders) {
         if (targetUriString.isNullOrBlank()) return@LaunchedEffect
         playerError = null
         autoNextCountdown = -1
         loopPointAMs = null
         loopPointBMs = null
         httpDataSourceFactory.setDefaultRequestProperties(authHeaders)
-        val resumeAt = if (player.currentPosition > 0L) player.currentPosition else (mediaItem?.item?.resumePositionMs ?: 0L)
+        val resumeAt = when {
+            pendingResumePositionMs >= 0L -> pendingResumePositionMs
+            player.currentPosition > 0L -> player.currentPosition
+            else -> mediaItem?.item?.resumePositionMs ?: 0L
+        }
         val itemBuilder = MediaItem.Builder().setUri(Uri.parse(targetUriString))
         val explicitMime = VideoFormatCatalog.resolveAdaptiveOrContainerMimeType(
             mediaItem?.primaryFile?.fileName ?: targetUriString
@@ -479,12 +551,15 @@ fun PlayerScreen(
             itemBuilder.setSubtitleConfigurations(listOf(subConfig))
         }
 
+        applyPictureQualityTrackParameters(player, curSettings.pictureQualityMode)
         player.setMediaItem(itemBuilder.build())
         player.prepare()
-        if (resumeAt > 5_000L) {
+        if (resumeAt > 0L) {
             player.seekTo(resumeAt)
         }
+        pendingResumePositionMs = -1L
         player.setPlaybackSpeed(playbackSpeed)
+        player.volume = if (isMuted) 0f else 1f
         player.playWhenReady = true
     }
 
@@ -767,17 +842,36 @@ fun PlayerScreen(
                                         verticalAccum -= step.y
                                         if (abs(verticalAccum) >= stepThreshold) {
                                             val vStep = if (verticalAccum > 0) 1 else -1
-                                            val nextVol = (curVol + vStep).coerceIn(0, maxVol)
-                                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
                                             verticalAccum = 0f
-                                            volumeFraction = nextVol.toFloat() / maxVol
-                                            isMuted = nextVol == 0
-                                            gestureHudType = GestureHudType.VOLUME
-                                            gestureHudLabel = "${(volumeFraction * 100).toInt()}%"
+                                            if (curVol >= maxVol && vStep > 0) {
+                                                val nextBoost = (curSettings.volumeBoostPercent + 10).coerceIn(100, 300)
+                                                onUpdateVolumeBoostPercent(nextBoost)
+                                                volumeFraction = (nextBoost / 300f).coerceIn(0f, 1f)
+                                                gestureHudType = GestureHudType.VOLUME
+                                                gestureHudLabel = "${nextBoost}% BOOST"
+                                            } else if (curSettings.volumeBoostPercent > 100 && vStep < 0) {
+                                                val nextBoost = (curSettings.volumeBoostPercent - 10).coerceIn(100, 300)
+                                                onUpdateVolumeBoostPercent(nextBoost)
+                                                volumeFraction = if (nextBoost > 100) (nextBoost / 300f) else 1f
+                                                gestureHudType = GestureHudType.VOLUME
+                                                gestureHudLabel = if (nextBoost > 100) "${nextBoost}% BOOST" else "100%"
+                                            } else {
+                                                val nextVol = (curVol + vStep).coerceIn(0, maxVol)
+                                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
+                                                volumeFraction = nextVol.toFloat() / maxVol
+                                                isMuted = nextVol == 0
+                                                gestureHudType = GestureHudType.VOLUME
+                                                gestureHudLabel = "${(volumeFraction * 100).toInt()}%"
+                                            }
                                         } else {
-                                            volumeFraction = curVol.toFloat() / maxVol
                                             gestureHudType = GestureHudType.VOLUME
-                                            gestureHudLabel = "${(volumeFraction * 100).toInt()}%"
+                                            gestureHudLabel = if (curSettings.volumeBoostPercent > 100) {
+                                                volumeFraction = (curSettings.volumeBoostPercent / 300f).coerceIn(0f, 1f)
+                                                "${curSettings.volumeBoostPercent}% BOOST"
+                                            } else {
+                                                volumeFraction = curVol.toFloat() / maxVol
+                                                "${(volumeFraction * 100).toInt()}%"
+                                            }
                                         }
                                     }
                                 }
@@ -862,6 +956,34 @@ fun PlayerScreen(
                 player = player,
                 modifier = videoMod,
                 contentScale = fitMode.scale
+            )
+        }
+
+        // Picture Color Enhancement overlay (Cinema HDR+ / Vivid Max / Crisp Contrast)
+        when (settings.pictureColorProfile) {
+            PictureColorProfile.ORIGINAL -> Unit
+            PictureColorProfile.CINEMA -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0x0AFFB870), Color(0x28120B06))
+                        )
+                    )
+            )
+            PictureColorProfile.VIVID -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0x1400D2FF), Color.Transparent, Color(0x16FF6A00))
+                        )
+                    )
+            )
+            PictureColorProfile.CRISP -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x18000000))
             )
         }
 
@@ -1116,23 +1238,50 @@ fun PlayerScreen(
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center
                         )
-                        if (sleepTimerRemainingSec > 0 || audioBoostGainMb > 0 || (loopPointAMs != null && loopPointBMs != null) || playbackSpeed != 1.0f) {
+                        if (
+                            sleepTimerRemainingSec > 0 ||
+                            settings.volumeBoostPercent > 100 ||
+                            settings.equalizerEnabled ||
+                            settings.decoderMode != DecoderMode.AUTO ||
+                            settings.pictureQualityMode == PictureQualityMode.MAXIMUM ||
+                            (loopPointAMs != null && loopPointBMs != null) ||
+                            playbackSpeed != 1.0f
+                        ) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Text(
+                                    text = settings.decoderMode.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (settings.decoderMode == DecoderMode.SW) FoxAmber else AiSparkEmerald
+                                )
+                                if (settings.pictureQualityMode == PictureQualityMode.MAXIMUM) {
+                                    Text(
+                                        text = "MAX 4K",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = FoxAmber
+                                    )
+                                }
+                                if (settings.volumeBoostPercent > 100) {
+                                    Text(
+                                        text = "BOOST ${settings.volumeBoostPercent}%",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = AiSparkEmerald
+                                    )
+                                }
+                                if (settings.equalizerEnabled) {
+                                    Text(
+                                        text = "EQ",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color(0xFF60A5FA)
+                                    )
+                                }
                                 if (playbackSpeed != 1.0f) {
                                     Text(
                                         text = "${playbackSpeed}x",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = Color(0xFF60A5FA)
-                                    )
-                                }
-                                if (audioBoostGainMb > 0) {
-                                    Text(
-                                        text = "BOOST",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = AiSparkEmerald
                                     )
                                 }
                                 if (sleepTimerRemainingSec > 0) {
@@ -1157,9 +1306,36 @@ fun PlayerScreen(
                         modifier = Modifier.align(Alignment.CenterEnd),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Quick HW / SW / AUTO Hardware Acceleration Switcher Pill
+                        GlassShadeSurface(
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    val next = when (settings.decoderMode) {
+                                        DecoderMode.AUTO -> DecoderMode.HW
+                                        DecoderMode.HW -> DecoderMode.SW
+                                        DecoderMode.SW -> DecoderMode.AUTO
+                                    }
+                                    onUpdateDecoderMode(next)
+                                    arcToastText = "Decoder: ${next.label}"
+                                }
+                                .testTag("player_hw_sw_toggle"),
+                            shape = RoundedCornerShape(50),
+                            tintColor = Color(0x901C1E28),
+                            highlightAlpha = 0.34f
+                        ) {
+                            Text(
+                                text = settings.decoderMode.shortLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (settings.decoderMode == DecoderMode.SW) FoxAmber else AiSparkEmerald,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
                         GlassGroupIconButton(
                             icon = Icons.Filled.Cast,
-                            contentDescription = "Stream & cast info",
+                            contentDescription = "Stream & quality info",
                             onClick = { activeSheet = PlayerSheet.TOOLS },
                             testTagName = "player_cast_button"
                         )
@@ -1298,12 +1474,19 @@ fun PlayerScreen(
                         }
                     }
 
-                    // 1. Arc Right-Aligned Quick Utility Strip (Audio, CC, Boost, PiP, Speed, Settings/Tools)
+                    // 1. Arc Right-Aligned Quick Utility Strip (EQ, Audio, CC, Boost 300%, PiP, Speed, Tools/Quality)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        GlassGroupIconButton(
+                            icon = Icons.Filled.Equalizer,
+                            contentDescription = "Equalizer & Volume Boost",
+                            onClick = { activeSheet = PlayerSheet.AUDIO },
+                            tint = if (settings.equalizerEnabled) FoxAmber else Color.White,
+                            testTagName = "player_equalizer_button"
+                        )
                         GlassGroupIconButton(
                             icon = Icons.Filled.MusicNote,
                             contentDescription = "Audio tracks",
@@ -1318,12 +1501,23 @@ fun PlayerScreen(
                         )
                         GlassGroupIconButton(
                             icon = Icons.Filled.Headphones,
-                            contentDescription = "Toggle voice boost",
+                            contentDescription = "Cycle volume boost up to 300%",
                             onClick = {
-                                audioBoostGainMb = if (audioBoostGainMb > 0) 0 else 700
-                                arcToastText = if (audioBoostGainMb > 0) "Voice Boost 150%" else "Voice Boost Off"
+                                val nextPct = when {
+                                    settings.volumeBoostPercent < 150 -> 150
+                                    settings.volumeBoostPercent < 200 -> 200
+                                    settings.volumeBoostPercent < 250 -> 250
+                                    settings.volumeBoostPercent < 300 -> 300
+                                    else -> 100
+                                }
+                                onUpdateVolumeBoostPercent(nextPct)
+                                arcToastText = if (nextPct > 100) "Volume Boost $nextPct%" else "Volume Boost Off (100%)"
                             },
-                            tint = if (audioBoostGainMb > 0) AiSparkEmerald else Color.White,
+                            tint = when {
+                                settings.volumeBoostPercent >= 250 -> FoxAmber
+                                settings.volumeBoostPercent > 100 -> AiSparkEmerald
+                                else -> Color.White
+                            },
                             testTagName = "player_headphone_boost_button"
                         )
                         GlassGroupIconButton(
@@ -1341,9 +1535,9 @@ fun PlayerScreen(
                         )
                         GlassGroupIconButton(
                             icon = Icons.Filled.Tune,
-                            contentDescription = "Player tools and features",
+                            contentDescription = "Decoder, Picture Quality & Tools",
                             onClick = { activeSheet = PlayerSheet.TOOLS },
-                            tint = if (sleepTimerRemainingSec > 0 || loopPointAMs != null || nightFilterLevel > 0) FoxAmber else Color.White,
+                            tint = if (sleepTimerRemainingSec > 0 || loopPointAMs != null || nightFilterLevel > 0 || settings.pictureQualityMode == PictureQualityMode.MAXIMUM) FoxAmber else Color.White,
                             testTagName = "player_more_button"
                         )
                     }
@@ -1643,83 +1837,17 @@ fun PlayerScreen(
                 }
 
                 PlayerSheet.AUDIO -> {
-                    val audioGroups = remember(currentTracks) {
-                        currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Audio & Volume Boost", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                            OutlinedButton(
-                                onClick = { isMuted = !isMuted },
-                                border = BorderStroke(1.dp, BorderHairline)
-                            ) {
-                                Text(if (isMuted) "Unmute" else "Mute", color = if (isMuted) NetflixCrimson else Color.White)
-                            }
-                        }
-
-                        Text("Volume Boost (Loudness Enhancer)", style = MaterialTheme.typography.titleSmall, color = FoxAmber)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "100%", 350 to "125%", 700 to "150%", 1000 to "200%").forEach { (gain, label) ->
-                                FilterChip(
-                                    selected = audioBoostGainMb == gain,
-                                    onClick = { audioBoostGainMb = gain },
-                                    label = { Text(label) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = AiSparkEmerald,
-                                        selectedLabelColor = Color.Black,
-                                        containerColor = ObsidianBg,
-                                        labelColor = TextSecondary
-                                    )
-                                )
-                            }
-                        }
-
-                        Text("Audio Tracks", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                        if (audioGroups.isEmpty()) {
-                            Text("Default audio track active", color = TextSecondary)
-                        } else {
-                            audioGroups.forEachIndexed { gIdx, group ->
-                                for (tIdx in 0 until group.length) {
-                                    val format = group.getTrackFormat(tIdx)
-                                    val label = buildString {
-                                        append(format.label ?: format.language?.let { Locale.forLanguageTag(it).displayLanguage } ?: "Track ${gIdx + 1}")
-                                        if (format.channelCount > 0) append(" (${format.channelCount}ch)")
-                                    }
-                                    val selected = group.isTrackSelected(tIdx)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                player.trackSelectionParameters = player.trackSelectionParameters
-                                                    .buildUpon()
-                                                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, tIdx))
-                                                    .build()
-                                            }
-                                            .padding(vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RadioButton(
-                                            selected = selected,
-                                            onClick = null,
-                                            colors = RadioButtonDefaults.colors(selectedColor = NetflixCrimson)
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(label, color = Color.White)
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                    }
+                    AudioAndEqualizerSheetContent(
+                        player = player,
+                        currentTracks = currentTracks,
+                        settings = settings,
+                        isMuted = isMuted,
+                        onToggleMute = { isMuted = !isMuted },
+                        onUpdateVolumeBoostPercent = onUpdateVolumeBoostPercent,
+                        onUpdateEqualizerEnabled = onUpdateEqualizerEnabled,
+                        onUpdateEqualizerPreset = onUpdateEqualizerPreset,
+                        onUpdateEqualizerBand = onUpdateEqualizerBand
+                    )
                 }
 
                 PlayerSheet.SUBTITLES -> {
@@ -1860,240 +1988,55 @@ fun PlayerScreen(
                 }
 
                 PlayerSheet.TOOLS -> {
-                    val vFmt = player.videoFormat
-                    val aFmt = player.audioFormat
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("Player Tools & Pro Features", style = MaterialTheme.typography.titleLarge, color = Color.White)
-
-                        // Sleep Timer
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.Timer, contentDescription = null, tint = FoxAmber, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = if (sleepTimerRemainingSec > 0) "Sleep Timer (${sleepTimerRemainingSec / 60}m ${sleepTimerRemainingSec % 60}s)"
-                                else if (sleepAtVideoEnd) "Sleep Timer (End of Video)"
-                                else "Sleep Timer",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Color.White
-                            )
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(0 to "Off", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "60 min").forEach { (mins, label) ->
-                                val selected = !sleepAtVideoEnd && ((mins == 0 && sleepTimerRemainingSec == 0) || (mins > 0 && sleepTimerRemainingSec in ((mins - 1) * 60 + 1)..(mins * 60)))
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        sleepAtVideoEnd = false
-                                        sleepTimerRemainingSec = mins * 60
-                                    },
-                                    label = { Text(label) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = FoxAmber,
-                                        selectedLabelColor = Color.Black,
-                                        containerColor = ObsidianBg,
-                                        labelColor = TextSecondary
-                                    )
-                                )
-                            }
-                            FilterChip(
-                                selected = sleepAtVideoEnd,
-                                onClick = {
-                                    sleepTimerRemainingSec = 0
-                                    sleepAtVideoEnd = !sleepAtVideoEnd
-                                },
-                                label = { Text("End of Video") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = FoxAmber,
-                                    selectedLabelColor = Color.Black,
-                                    containerColor = ObsidianBg,
-                                    labelColor = TextSecondary
-                                )
-                            )
-                        }
-
-                        // A-B Scene Loop
-                        Text("A-B Scene Loop", style = MaterialTheme.typography.titleSmall, color = FoxAmber)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { loopPointAMs = player.currentPosition },
-                                border = BorderStroke(1.dp, if (loopPointAMs != null) AiSparkEmerald else BorderHairline),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = loopPointAMs?.let { "A: ${formatDuration(it)}" } ?: "Set A",
-                                    color = Color.White
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val pos = player.currentPosition
-                                    if (loopPointAMs == null) {
-                                        loopPointAMs = 0L
-                                    }
-                                    loopPointBMs = pos
-                                },
-                                border = BorderStroke(1.dp, if (loopPointBMs != null) AiSparkEmerald else BorderHairline),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = loopPointBMs?.let { "B: ${formatDuration(it)}" } ?: "Set B",
-                                    color = Color.White
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    loopPointAMs = null
-                                    loopPointBMs = null
-                                },
-                                border = BorderStroke(1.dp, BorderHairline)
-                            ) {
-                                Text("Clear", color = NetflixCrimson)
-                            }
-                        }
-
-                        // Quick Video Modes (Night Eye Filter, Mirror Flip, Repeat One)
-                        Text("Screen & Playback Modes", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                FilterChip(
-                                    selected = nightFilterLevel > 0,
-                                    onClick = { nightFilterLevel = (nightFilterLevel + 1) % 3 },
-                                    leadingIcon = { Icon(Icons.Filled.Bedtime, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    label = { Text(if (nightFilterLevel == 0) "Night Filter Off" else "Night Filter L$nightFilterLevel") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = FoxAmber,
-                                        selectedLabelColor = Color.Black,
-                                        containerColor = ObsidianBg,
-                                        labelColor = TextSecondary
-                                    )
-                                )
-                            }
-                            item {
-                                FilterChip(
-                                    selected = isMirrored,
-                                    onClick = { isMirrored = !isMirrored },
-                                    leadingIcon = { Icon(Icons.Filled.Flip, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    label = { Text("Mirror Flip") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = FoxAmber,
-                                        selectedLabelColor = Color.Black,
-                                        containerColor = ObsidianBg,
-                                        labelColor = TextSecondary
-                                    )
-                                )
-                            }
-                            item {
-                                FilterChip(
-                                    selected = repeatOne,
-                                    onClick = { repeatOne = !repeatOne },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (repeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    label = { Text(if (repeatOne) "Repeat: One" else "Repeat: Off") },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = AiSparkEmerald,
-                                        selectedLabelColor = Color.Black,
-                                        containerColor = ObsidianBg,
-                                        labelColor = TextSecondary
-                                    )
-                                )
-                            }
-                        }
-
-                        // Aspect Modes
-                        Text("Aspect Ratio", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(FitMode.entries) { mode ->
-                                FilterChip(
-                                    selected = fitMode == mode,
-                                    onClick = { fitMode = mode },
-                                    label = { Text(mode.label) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = NetflixCrimson,
-                                        selectedLabelColor = Color.White,
-                                        containerColor = ObsidianBg,
-                                        labelColor = TextSecondary
-                                    )
-                                )
-                            }
-                        }
-
-                        // Auto-play next episode toggle
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Auto-Play Next Episode", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                                Text("5-second countdown at episode end", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            }
-                            Switch(
-                                checked = settings.autoPlayNextEpisode,
-                                onCheckedChange = onUpdateAutoNext,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AiSparkEmerald)
-                            )
-                        }
-
-                        // Bookmarks
-                        if (bookmarks.isNotEmpty()) {
-                            Text("Session Bookmarks", style = MaterialTheme.typography.titleSmall, color = FoxAmber)
-                            bookmarks.forEach { bm ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(ObsidianSurface)
-                                        .clickable {
-                                            player.seekTo(bm.positionMs)
-                                            activeSheet = PlayerSheet.NONE
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(bm.label, color = Color.White, style = MaterialTheme.typography.bodyMedium)
-                                    Text("Jump", color = AiSparkEmerald, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-
-                        // Real Media Stream / Codec Specs
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ObsidianSurface,
-                            border = BorderStroke(0.6.dp, BorderHairline),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text("Stream & Codec Info", style = MaterialTheme.typography.labelLarge, color = FoxAmber)
-                                val res = if (vFmt != null && vFmt.width > 0) "${vFmt.width}x${vFmt.height}" else "Unknown"
-                                val vCodec = vFmt?.sampleMimeType ?: "N/A"
-                                val fps = if (vFmt != null && vFmt.frameRate > 0f) "%.2f fps".format(vFmt.frameRate) else "-"
-                                val aCodec = aFmt?.sampleMimeType ?: "N/A"
-                                val aCh = if (aFmt != null && aFmt.channelCount > 0) "${aFmt.channelCount}ch" else "-"
-                                Text("Video: $res • $fps • $vCodec", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                Text("Audio: $aCodec • $aCh", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                            }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-                    }
+                    ToolsAndQualitySheetContent(
+                        player = player,
+                        settings = settings,
+                        activeDecoderName = activeVideoDecoderName,
+                        fitModeLabel = fitMode.label,
+                        allFitModes = FitMode.entries.map { it.key to it.label },
+                        onSelectFitMode = { key ->
+                            fitMode = FitMode.entries.firstOrNull { it.key == key } ?: FitMode.FIT
+                        },
+                        nightFilterLevel = nightFilterLevel,
+                        onCycleNightFilter = { nightFilterLevel = (nightFilterLevel + 1) % 3 },
+                        isMirrored = isMirrored,
+                        onToggleMirrored = { isMirrored = !isMirrored },
+                        repeatOne = repeatOne,
+                        onToggleRepeatOne = { repeatOne = !repeatOne },
+                        sleepTimerRemainingSec = sleepTimerRemainingSec,
+                        sleepAtVideoEnd = sleepAtVideoEnd,
+                        onSetSleepTimerMinutes = { mins ->
+                            sleepAtVideoEnd = false
+                            sleepTimerRemainingSec = mins * 60
+                        },
+                        onToggleSleepAtVideoEnd = {
+                            sleepTimerRemainingSec = 0
+                            sleepAtVideoEnd = !sleepAtVideoEnd
+                        },
+                        loopPointAMs = loopPointAMs,
+                        loopPointBMs = loopPointBMs,
+                        onSetLoopA = { loopPointAMs = player.currentPosition },
+                        onSetLoopB = {
+                            val pos = player.currentPosition
+                            if (loopPointAMs == null) loopPointAMs = 0L
+                            loopPointBMs = pos
+                        },
+                        onClearLoop = {
+                            loopPointAMs = null
+                            loopPointBMs = null
+                        },
+                        bookmarks = bookmarks.map { it.positionMs to it.label },
+                        onJumpBookmark = { posMs ->
+                            player.seekTo(posMs)
+                            activeSheet = PlayerSheet.NONE
+                        },
+                        formatDurationFn = ::formatDuration,
+                        onUpdateAutoNext = onUpdateAutoNext,
+                        onUpdateHardwareAcceleration = onUpdateHardwareAcceleration,
+                        onUpdateDecoderMode = onUpdateDecoderMode,
+                        onUpdatePictureQualityMode = onUpdatePictureQualityMode,
+                        onUpdatePictureColorProfile = onUpdatePictureColorProfile
+                    )
                 }
 
                 PlayerSheet.NONE -> Unit

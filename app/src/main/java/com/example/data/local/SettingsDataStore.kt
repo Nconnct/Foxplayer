@@ -41,6 +41,36 @@ enum class SubtitleColorChoice(val label: String, val colorHex: Long) {
     AMBER("Fox Amber", 0xFFFF8A50)
 }
 
+enum class DecoderMode(val shortLabel: String, val label: String, val description: String) {
+    AUTO("AUTO", "Auto (HW Preferred)", "Hardware decoding with seamless software fallback"),
+    HW("HW", "Hardware (HW)", "Dedicated GPU/SoC hardware acceleration for 4K/HDR & battery life"),
+    SW("SW", "Software (SW)", "Software decoder priority for rare codecs or problematic HW drivers")
+}
+
+enum class PictureQualityMode(val shortLabel: String, val label: String, val description: String) {
+    STANDARD("STD", "Balanced (1080p)", "Cap adaptive streams at 1080p for fast buffering"),
+    HIGH("HIGH", "High Quality", "Prefer Full HD & 1440p+ with adaptive stream stability"),
+    MAXIMUM("MAX", "Maximum Quality (4K/HDR)", "Force highest video bitrate & uncapped 4K/8K resolution")
+}
+
+enum class PictureColorProfile(val label: String) {
+    ORIGINAL("Original"),
+    CINEMA("Cinema HDR+"),
+    VIVID("Vivid Max"),
+    CRISP("Crisp Contrast")
+}
+
+enum class EqualizerPreset(val label: String, val bandLevelsMb: List<Int>) {
+    FLAT("Flat", listOf(0, 0, 0, 0, 0)),
+    CINEMA("Cinema", listOf(450, 250, 50, 300, 450)),
+    DIALOGUE("Clear Voice", listOf(-250, 100, 550, 650, 200)),
+    BASS_BOOST("Bass Boost", listOf(900, 650, 150, 0, -100)),
+    ROCK("Rock", listOf(600, 300, -100, 400, 650)),
+    POP("Pop", listOf(-100, 300, 500, 350, -50)),
+    JAZZ("Jazz", listOf(350, 200, -150, 300, 450)),
+    CUSTOM("Custom", listOf(0, 0, 0, 0, 0))
+}
+
 data class UserSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val duplicateMode: DuplicateDisplayMode = DuplicateDisplayMode.CLEAN_PILL,
@@ -57,6 +87,14 @@ data class UserSettings(
     val gesturesEnabled: Boolean = true,
     val showPlayerClockBattery: Boolean = true,
     val defaultAspectMode: String = "FIT",
+    val decoderMode: DecoderMode = DecoderMode.AUTO,
+    val hardwareAccelerationEnabled: Boolean = true,
+    val pictureQualityMode: PictureQualityMode = PictureQualityMode.MAXIMUM,
+    val pictureColorProfile: PictureColorProfile = PictureColorProfile.ORIGINAL,
+    val volumeBoostPercent: Int = 100,
+    val equalizerEnabled: Boolean = false,
+    val equalizerPreset: EqualizerPreset = EqualizerPreset.FLAT,
+    val equalizerBandsMb: List<Int> = listOf(0, 0, 0, 0, 0),
     val favoriteKeys: Set<String> = emptySet(),
     val watchlistKeys: Set<String> = emptySet()
 )
@@ -79,11 +117,25 @@ class SettingsDataStore(private val context: Context) {
         val GESTURES_ENABLED = booleanPreferencesKey("gestures_enabled")
         val SHOW_PLAYER_CLOCK_BATTERY = booleanPreferencesKey("show_player_clock_battery")
         val DEFAULT_ASPECT_MODE = stringPreferencesKey("default_aspect_mode")
+        val DECODER_MODE = stringPreferencesKey("decoder_mode")
+        val HARDWARE_ACCEL = booleanPreferencesKey("hardware_acceleration_enabled")
+        val PICTURE_QUALITY_MODE = stringPreferencesKey("picture_quality_mode")
+        val PICTURE_COLOR_PROFILE = stringPreferencesKey("picture_color_profile")
+        val VOLUME_BOOST_PERCENT = intPreferencesKey("volume_boost_percent")
+        val EQUALIZER_ENABLED = booleanPreferencesKey("equalizer_enabled")
+        val EQUALIZER_PRESET = stringPreferencesKey("equalizer_preset")
+        val EQUALIZER_BANDS = stringPreferencesKey("equalizer_bands_mb")
         val FAVORITE_KEYS = androidx.datastore.preferences.core.stringSetPreferencesKey("favorite_keys")
         val WATCHLIST_KEYS = androidx.datastore.preferences.core.stringSetPreferencesKey("watchlist_keys")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
+        val rawBands = prefs[Keys.EQUALIZER_BANDS]
+            ?.split(",")
+            ?.mapNotNull { it.trim().toIntOrNull()?.coerceIn(-1200, 1200) }
+            ?.takeIf { it.size == 5 }
+            ?: listOf(0, 0, 0, 0, 0)
+
         UserSettings(
             themeMode = prefs[Keys.THEME_MODE]
                 ?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
@@ -108,6 +160,22 @@ class SettingsDataStore(private val context: Context) {
             gesturesEnabled = prefs[Keys.GESTURES_ENABLED] ?: true,
             showPlayerClockBattery = prefs[Keys.SHOW_PLAYER_CLOCK_BATTERY] ?: true,
             defaultAspectMode = prefs[Keys.DEFAULT_ASPECT_MODE] ?: "FIT",
+            decoderMode = prefs[Keys.DECODER_MODE]
+                ?.let { runCatching { DecoderMode.valueOf(it) }.getOrNull() }
+                ?: DecoderMode.AUTO,
+            hardwareAccelerationEnabled = prefs[Keys.HARDWARE_ACCEL] ?: true,
+            pictureQualityMode = prefs[Keys.PICTURE_QUALITY_MODE]
+                ?.let { runCatching { PictureQualityMode.valueOf(it) }.getOrNull() }
+                ?: PictureQualityMode.MAXIMUM,
+            pictureColorProfile = prefs[Keys.PICTURE_COLOR_PROFILE]
+                ?.let { runCatching { PictureColorProfile.valueOf(it) }.getOrNull() }
+                ?: PictureColorProfile.ORIGINAL,
+            volumeBoostPercent = (prefs[Keys.VOLUME_BOOST_PERCENT] ?: 100).coerceIn(100, 300),
+            equalizerEnabled = prefs[Keys.EQUALIZER_ENABLED] ?: false,
+            equalizerPreset = prefs[Keys.EQUALIZER_PRESET]
+                ?.let { runCatching { EqualizerPreset.valueOf(it) }.getOrNull() }
+                ?: EqualizerPreset.FLAT,
+            equalizerBandsMb = rawBands,
             favoriteKeys = prefs[Keys.FAVORITE_KEYS] ?: emptySet(),
             watchlistKeys = prefs[Keys.WATCHLIST_KEYS] ?: emptySet()
         )
@@ -185,5 +253,58 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setDefaultAspectMode(mode: String) {
         context.dataStore.edit { it[Keys.DEFAULT_ASPECT_MODE] = mode }
+    }
+
+    suspend fun setDecoderMode(mode: DecoderMode) {
+        context.dataStore.edit {
+            it[Keys.DECODER_MODE] = mode.name
+            it[Keys.HARDWARE_ACCEL] = mode != DecoderMode.SW
+        }
+    }
+
+    suspend fun setHardwareAccelerationEnabled(enabled: Boolean) {
+        context.dataStore.edit {
+            it[Keys.HARDWARE_ACCEL] = enabled
+            it[Keys.DECODER_MODE] = if (enabled) DecoderMode.HW.name else DecoderMode.SW.name
+        }
+    }
+
+    suspend fun setPictureQualityMode(mode: PictureQualityMode) {
+        context.dataStore.edit { it[Keys.PICTURE_QUALITY_MODE] = mode.name }
+    }
+
+    suspend fun setPictureColorProfile(profile: PictureColorProfile) {
+        context.dataStore.edit { it[Keys.PICTURE_COLOR_PROFILE] = profile.name }
+    }
+
+    suspend fun setVolumeBoostPercent(percent: Int) {
+        context.dataStore.edit { it[Keys.VOLUME_BOOST_PERCENT] = percent.coerceIn(100, 300) }
+    }
+
+    suspend fun setEqualizerEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.EQUALIZER_ENABLED] = enabled }
+    }
+
+    suspend fun setEqualizerPreset(preset: EqualizerPreset) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.EQUALIZER_PRESET] = preset.name
+            if (preset != EqualizerPreset.CUSTOM) {
+                prefs[Keys.EQUALIZER_BANDS] = preset.bandLevelsMb.joinToString(",")
+                if (preset != EqualizerPreset.FLAT) {
+                    prefs[Keys.EQUALIZER_ENABLED] = true
+                }
+            }
+        }
+    }
+
+    suspend fun setEqualizerBands(bandsMb: List<Int>) {
+        val sanitized = bandsMb.take(5).map { it.coerceIn(-1200, 1200) }
+        if (sanitized.size == 5) {
+            context.dataStore.edit { prefs ->
+                prefs[Keys.EQUALIZER_PRESET] = EqualizerPreset.CUSTOM.name
+                prefs[Keys.EQUALIZER_BANDS] = sanitized.joinToString(",")
+                prefs[Keys.EQUALIZER_ENABLED] = true
+            }
+        }
     }
 }
