@@ -274,17 +274,26 @@ fun FoxNavHost() {
                     composable<FoxRoute.MovieDetail> { backStackEntry ->
                         val args = backStackEntry.toRoute<FoxRoute.MovieDetail>()
                         val detailVm: DetailViewModel = viewModel()
-                        val movie by detailVm.observeMovie(args.mediaItemId).collectAsStateWithLifecycle()
+                        LaunchedEffect(args.mediaItemId) {
+                            detailVm.setMovieId(args.mediaItemId)
+                        }
+                        val movie by detailVm.movieState.collectAsStateWithLifecycle()
+                        val settings by detailVm.settings.collectAsStateWithLifecycle()
                         val aiState by detailVm.aiActionState.collectAsStateWithLifecycle()
+                        val favKey = movie?.item?.canonicalKey.orEmpty()
 
                         MovieDetailScreen(
                             movie = movie,
                             aiState = aiState,
+                            isFavorite = favKey.isNotBlank() && favKey in settings.favoriteKeys,
+                            isInWatchlist = favKey.isNotBlank() && favKey in settings.watchlistKeys,
                             onBack = { navController.popBackStack() },
                             onPlay = { id, fileUri ->
                                 navController.navigate(FoxRoute.Player(mediaItemId = id, overrideFileUri = fileUri))
                             },
                             onSelectPrimary = detailVm::selectPrimaryVariant,
+                            onToggleFavorite = detailVm::toggleFavorite,
+                            onToggleWatchlist = detailVm::toggleWatchlist,
                             onReIdentifyAi = detailVm::reIdentifyWithAi,
                             onClearAiState = detailVm::clearAiActionState
                         )
@@ -293,17 +302,26 @@ fun FoxNavHost() {
                     composable<FoxRoute.SeriesDetail> { backStackEntry ->
                         val args = backStackEntry.toRoute<FoxRoute.SeriesDetail>()
                         val detailVm: DetailViewModel = viewModel()
-                        val series by detailVm.observeSeries(args.seriesId).collectAsStateWithLifecycle()
+                        LaunchedEffect(args.seriesId) {
+                            detailVm.setSeriesId(args.seriesId)
+                        }
+                        val series by detailVm.seriesState.collectAsStateWithLifecycle()
+                        val settings by detailVm.settings.collectAsStateWithLifecycle()
                         val aiState by detailVm.aiActionState.collectAsStateWithLifecycle()
+                        val favKey = series?.series?.slug?.let { "series:$it" }.orEmpty()
 
                         SeriesDetailScreen(
                             seriesWithItems = series,
                             aiState = aiState,
+                            isFavorite = favKey.isNotBlank() && favKey in settings.favoriteKeys,
+                            isInWatchlist = favKey.isNotBlank() && favKey in settings.watchlistKeys,
                             onBack = { navController.popBackStack() },
                             onPlayEpisode = { id, fileUri ->
                                 navController.navigate(FoxRoute.Player(mediaItemId = id, overrideFileUri = fileUri))
                             },
                             onSelectPrimary = detailVm::selectPrimaryVariant,
+                            onToggleFavorite = detailVm::toggleFavorite,
+                            onToggleWatchlist = detailVm::toggleWatchlist,
                             onReIdentifyAi = detailVm::reIdentifyWithAi,
                             onClearAiState = detailVm::clearAiActionState
                         )

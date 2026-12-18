@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -114,13 +115,26 @@ fun FoxWordmark(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .background(NetflixCrimson, RoundedCornerShape(4.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+        Surface(
+            shape = RoundedCornerShape(7.dp),
+            color = NetflixCrimson,
+            shadowElevation = 4.dp
         ) {
+            Box(
+                modifier = Modifier.size(28.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = "FoxPlayer logo",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "FOX",
                 style = MaterialTheme.typography.titleLarge.copy(
@@ -129,14 +143,14 @@ fun FoxWordmark(modifier: Modifier = Modifier) {
                 ),
                 color = Color.White
             )
+            Text(
+                text = "PLAYER",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = MaterialTheme.typography.displayLarge.fontFamily,
+                    letterSpacing = 2.0f.let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp) }
+                ),
+                color = FoxAmber
+            )
         }
-        Text(
-            text = "PLAYER",
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontFamily = MaterialTheme.typography.displayLarge.fontFamily,
-                letterSpacing = 2.0f.let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp) }
-            ),
-            color = FoxAmber
-        )
     }
 }

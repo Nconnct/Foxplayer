@@ -43,7 +43,9 @@ data class UserSettings(
     val subtitleSizeSp: Float = 20f,
     val subtitleColor: SubtitleColorChoice = SubtitleColorChoice.WHITE,
     val subtitleBackdropAlpha: Float = 0.65f,
-    val defaultPlaybackSpeed: Float = 1.0f
+    val defaultPlaybackSpeed: Float = 1.0f,
+    val favoriteKeys: Set<String> = emptySet(),
+    val watchlistKeys: Set<String> = emptySet()
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -57,7 +59,8 @@ class SettingsDataStore(private val context: Context) {
         val SUBTITLE_COLOR = stringPreferencesKey("subtitle_color")
         val SUBTITLE_BG_ALPHA = floatPreferencesKey("subtitle_bg_alpha")
         val DEFAULT_SPEED = floatPreferencesKey("default_speed")
-        val SHOW_UNSORTED_EXPANDED = booleanPreferencesKey("show_unsorted_expanded")
+        val FAVORITE_KEYS = androidx.datastore.preferences.core.stringSetPreferencesKey("favorite_keys")
+        val WATCHLIST_KEYS = androidx.datastore.preferences.core.stringSetPreferencesKey("watchlist_keys")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -75,8 +78,24 @@ class SettingsDataStore(private val context: Context) {
                 ?.let { runCatching { SubtitleColorChoice.valueOf(it) }.getOrNull() }
                 ?: SubtitleColorChoice.WHITE,
             subtitleBackdropAlpha = prefs[Keys.SUBTITLE_BG_ALPHA] ?: 0.65f,
-            defaultPlaybackSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f
+            defaultPlaybackSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f,
+            favoriteKeys = prefs[Keys.FAVORITE_KEYS] ?: emptySet(),
+            watchlistKeys = prefs[Keys.WATCHLIST_KEYS] ?: emptySet()
         )
+    }
+
+    suspend fun toggleFavorite(key: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITE_KEYS] ?: emptySet()
+            prefs[Keys.FAVORITE_KEYS] = if (key in current) current - key else current + key
+        }
+    }
+
+    suspend fun toggleWatchlist(key: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.WATCHLIST_KEYS] ?: emptySet()
+            prefs[Keys.WATCHLIST_KEYS] = if (key in current) current - key else current + key
+        }
     }
 
     suspend fun setDuplicateMode(mode: DuplicateDisplayMode) {
