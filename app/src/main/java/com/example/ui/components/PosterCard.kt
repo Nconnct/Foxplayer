@@ -25,18 +25,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.ui.theme.FoxAmber
 import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
@@ -62,6 +66,16 @@ fun PosterCard(
     modifier: Modifier = Modifier
 ) {
     val foxColors = FoxTheme.colors
+    val context = LocalContext.current
+    val posterRequest = remember(posterUrl, context) {
+        posterUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(300, 450)
+                .precision(Precision.INEXACT)
+                .build()
+        }
+    }
     Column(
         modifier = modifier
             .width(cardWidth)
@@ -79,25 +93,18 @@ fun PosterCard(
                 width = if (isSelected) 2.dp else 0.75.dp,
                 color = if (isSelected) selectedAccent else foxColors.divider
             ),
-            tonalElevation = if (isSelected) 8.dp else 4.dp,
-            shadowElevation = if (isSelected) 12.dp else if (foxColors.isDark) 6.dp else 4.dp
+            tonalElevation = 0.dp,
+            shadowElevation = if (isSelected) 6.dp else if (foxColors.isDark) 3.dp else 2.dp
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                if (!posterUrl.isNullOrBlank()) {
-                    SubcomposeAsyncImage(
-                        model = posterUrl,
+                GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = false)
+                if (posterRequest != null) {
+                    AsyncImage(
+                        model = posterRequest,
                         contentDescription = "$title poster",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                        loading = {
-                            GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = true)
-                        },
-                        error = {
-                            GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = false)
-                        }
+                        modifier = Modifier.fillMaxSize()
                     )
-                } else {
-                    GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = false)
                 }
 
                 // Bottom vignette
@@ -199,6 +206,16 @@ fun ContinueWatchingCard(
     modifier: Modifier = Modifier
 ) {
     val foxColors = FoxTheme.colors
+    val context = LocalContext.current
+    val thumbRequest = remember(posterUrl, context) {
+        posterUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(440, 248)
+                .precision(Precision.INEXACT)
+                .build()
+        }
+    }
     FluidGlassCard(
         modifier = modifier
             .width(198.dp)
@@ -217,17 +234,14 @@ fun ContinueWatchingCard(
                     .aspectRatio(16f / 9f)
                     .background(ObsidianElevated)
             ) {
-                if (!posterUrl.isNullOrBlank()) {
-                    SubcomposeAsyncImage(
-                        model = posterUrl,
+                GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = false)
+                if (thumbRequest != null) {
+                    AsyncImage(
+                        model = thumbRequest,
                         contentDescription = "$title thumbnail",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                        loading = { GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = true) },
-                        error = { GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = false) }
+                        modifier = Modifier.fillMaxSize()
                     )
-                } else {
-                    GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle, isLoading = false)
                 }
 
                 Box(

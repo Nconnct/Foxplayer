@@ -4,6 +4,7 @@ import android.content.Context
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -18,9 +19,14 @@ object FoxImageLoader {
     }
 
     private fun buildLoader(appContext: Context): ImageLoader {
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 32
+            maxRequestsPerHost = 12
+        }
         val okHttp = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .dispatcher(dispatcher)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val req = chain.request().newBuilder()
                     .header(
@@ -35,17 +41,17 @@ object FoxImageLoader {
 
         return ImageLoader.Builder(appContext)
             .okHttpClient(okHttp)
-            .crossfade(280)
+            .crossfade(120)
             .allowHardware(true)
             .memoryCache {
                 MemoryCache.Builder(appContext)
-                    .maxSizePercent(0.22)
+                    .maxSizePercent(0.25)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(appContext.cacheDir.resolve("poster_image_cache"))
-                    .maxSizeBytes(128L * 1024L * 1024L)
+                    .maxSizeBytes(160L * 1024L * 1024L)
                     .build()
             }
             .build()

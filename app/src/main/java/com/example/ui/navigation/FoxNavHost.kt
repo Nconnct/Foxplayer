@@ -62,6 +62,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import com.example.data.scanner.VideoFormatCatalog
 import com.example.ui.components.FluidGlassCard
@@ -194,6 +197,10 @@ fun FoxNavHost() {
                     NavHost(
                         navController = navController,
                         startDestination = FoxRoute.Home,
+                        enterTransition = { fadeIn(animationSpec = tween(190)) },
+                        exitTransition = { fadeOut(animationSpec = tween(150)) },
+                        popEnterTransition = { fadeIn(animationSpec = tween(190)) },
+                        popExitTransition = { fadeOut(animationSpec = tween(150)) },
                         modifier = Modifier.weight(1f)
                     ) {
                         composable<FoxRoute.Home> {
@@ -506,7 +513,8 @@ private fun FloatingPillBottomBar(
         accentGlow = palette.accentColor,
         highlightAlpha = if (foxColors.isDark) 0.30f else 0.94f,
         blurRadius = 22.dp,
-        elevation = if (foxColors.isDark) 16.dp else 10.dp
+        enableRealBlur = true,
+        elevation = if (foxColors.isDark) 12.dp else 8.dp
     ) {
         Row(
             modifier = Modifier

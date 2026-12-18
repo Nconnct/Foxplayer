@@ -52,16 +52,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -71,11 +74,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.R
 import com.example.data.local.DuplicateDisplayMode
 import com.example.data.local.MediaItemWithFiles
 import com.example.data.remote.MediaServerType
 import com.example.data.repository.ScanProgress
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import com.example.ui.components.AmbientBlurryBackdrop
 import com.example.ui.components.ContinueWatchingCard
 import com.example.ui.components.FluidGlassCard
@@ -208,7 +215,8 @@ fun HomeScreen(
                 tintColor = foxColors.glassTintElevated,
                 highlightAlpha = if (foxColors.isDark) 0.30f else 0.94f,
                 blurRadius = 22.dp,
-                elevation = if (foxColors.isDark) 18.dp else 10.dp
+                enableRealBlur = true,
+                elevation = if (foxColors.isDark) 14.dp else 8.dp
             ) {
                 Column {
                     MediaServerType.entries.forEachIndexed { idx, type ->
@@ -527,60 +535,77 @@ private fun PopulatedBlurryHomeContent(
             ?: uiState.movies.firstOrNull()?.let { RecentShelfEntry.MovieEntry(it, it.item.id * 1000L) }
     }
 
+    val seriesStats = remember(uiState.series) {
+        uiState.series.associate { s ->
+            val seasonsCount = s.episodes.map { it.item.season ?: 1 }.distinct().size
+            val maxVars = s.episodes.maxOfOrNull { it.variantCount } ?: 1
+            s.series.id to (seasonsCount to maxVars)
+        }
+    }
+
     val recentRowState = androidx.compose.foundation.lazy.rememberLazyListState()
     val seriesRowState = androidx.compose.foundation.lazy.rememberLazyListState()
     val moviesRowState = androidx.compose.foundation.lazy.rememberLazyListState()
 
-    // Scrolling through horizontal shelves updates the PlayStation-OS ambient theme dynamically
-    androidx.compose.runtime.LaunchedEffect(recentRowState, recentEntries) {
-        androidx.compose.runtime.snapshotFlow {
-            recentRowState.isScrollInProgress to recentRowState.firstVisibleItemIndex
-        }.collect { (scrolling, idx) ->
-            if (scrolling && idx in recentEntries.indices) {
-                when (val entry = recentEntries[idx]) {
-                    is RecentShelfEntry.SeriesEntry -> onFocusEntry(
-                        entry.key,
-                        entry.series.series.canonicalTitle,
-                        entry.series.series.backdropUrl ?: entry.series.series.posterUrl
-                    )
-                    is RecentShelfEntry.MovieEntry -> onFocusEntry(
-                        entry.key,
-                        entry.movie.item.displayTitle,
-                        entry.movie.item.backdropUrl ?: entry.movie.item.posterUrl
+    // Update PlayStation-OS ambient theme after horizontal shelf scrolling settles so flings stay 60-120fps
+    LaunchedEffect(recentRowState, recentEntries) {
+        var hasScrolled = false
+        snapshotFlow { recentRowState.isScrollInProgress to recentRowState.firstVisibleItemIndex }
+            .collectLatest { (scrolling, idx) ->
+                if (scrolling) {
+                    hasScrolled = true
+                } else if (hasScrolled && idx in recentEntries.indices) {
+                    delay(90L)
+                    when (val entry = recentEntries[idx]) {
+                        is RecentShelfEntry.SeriesEntry -> onFocusEntry(
+                            entry.key,
+                            entry.series.series.canonicalTitle,
+                            entry.series.series.backdropUrl ?: entry.series.series.posterUrl
+                        )
+                        is RecentShelfEntry.MovieEntry -> onFocusEntry(
+                            entry.key,
+                            entry.movie.item.displayTitle,
+                            entry.movie.item.backdropUrl ?: entry.movie.item.posterUrl
+                        )
+                    }
+                }
+            }
+    }
+
+    LaunchedEffect(seriesRowState, uiState.series) {
+        var hasScrolled = false
+        snapshotFlow { seriesRowState.isScrollInProgress to seriesRowState.firstVisibleItemIndex }
+            .collectLatest { (scrolling, idx) ->
+                if (scrolling) {
+                    hasScrolled = true
+                } else if (hasScrolled && idx in uiState.series.indices) {
+                    delay(90L)
+                    val s = uiState.series[idx]
+                    onFocusEntry(
+                        "rs_${s.series.id}",
+                        s.series.canonicalTitle,
+                        s.series.backdropUrl ?: s.series.posterUrl
                     )
                 }
             }
-        }
     }
 
-    androidx.compose.runtime.LaunchedEffect(seriesRowState, uiState.series) {
-        androidx.compose.runtime.snapshotFlow {
-            seriesRowState.isScrollInProgress to seriesRowState.firstVisibleItemIndex
-        }.collect { (scrolling, idx) ->
-            if (scrolling && idx in uiState.series.indices) {
-                val s = uiState.series[idx]
-                onFocusEntry(
-                    "rs_${s.series.id}",
-                    s.series.canonicalTitle,
-                    s.series.backdropUrl ?: s.series.posterUrl
-                )
+    LaunchedEffect(moviesRowState, uiState.movies) {
+        var hasScrolled = false
+        snapshotFlow { moviesRowState.isScrollInProgress to moviesRowState.firstVisibleItemIndex }
+            .collectLatest { (scrolling, idx) ->
+                if (scrolling) {
+                    hasScrolled = true
+                } else if (hasScrolled && idx in uiState.movies.indices) {
+                    delay(90L)
+                    val m = uiState.movies[idx]
+                    onFocusEntry(
+                        "rm_${m.item.id}",
+                        m.item.displayTitle,
+                        m.item.backdropUrl ?: m.item.posterUrl
+                    )
+                }
             }
-        }
-    }
-
-    androidx.compose.runtime.LaunchedEffect(moviesRowState, uiState.movies) {
-        androidx.compose.runtime.snapshotFlow {
-            moviesRowState.isScrollInProgress to moviesRowState.firstVisibleItemIndex
-        }.collect { (scrolling, idx) ->
-            if (scrolling && idx in uiState.movies.indices) {
-                val m = uiState.movies[idx]
-                onFocusEntry(
-                    "rm_${m.item.id}",
-                    m.item.displayTitle,
-                    m.item.backdropUrl ?: m.item.posterUrl
-                )
-            }
-        }
     }
 
     LazyColumn(
@@ -591,7 +616,7 @@ private fun PopulatedBlurryHomeContent(
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         // Clean Top Floating Bar ([FoxPlay Logo + Files] ... [Search] [...])
-        item {
+        item(key = "home_top_bar", contentType = "top_bar") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -662,7 +687,7 @@ private fun PopulatedBlurryHomeContent(
 
         // PlayStation-OS Featured Spotlight Card mirroring focused movie/series palette
         if (activeSpotlight != null) {
-            item {
+            item(key = "home_spotlight", contentType = "spotlight") {
                 PlayStationSpotlightCard(
                     entry = activeSpotlight,
                     onPlay = {
@@ -690,7 +715,7 @@ private fun PopulatedBlurryHomeContent(
 
         // Live Scan Progress Banner
         if (uiState.isScanning || uiState.scanProgress != null) {
-            item {
+            item(key = "home_scan_banner", contentType = "banner") {
                 Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                     ScanBannerCard(
                         isScanning = uiState.isScanning,
@@ -703,7 +728,7 @@ private fun PopulatedBlurryHomeContent(
 
         // AI Identify Banner
         if (uiState.identifyState !is IdentifyUiState.Idle) {
-            item {
+            item(key = "home_identify_banner", contentType = "banner") {
                 AiIdentifyBanner(
                     identifyState = uiState.identifyState,
                     onClear = onClearIdentifyState
@@ -713,7 +738,7 @@ private fun PopulatedBlurryHomeContent(
 
         // Continue Watching (if active)
         if (uiState.continueWatching.isNotEmpty()) {
-            item {
+            item(key = "shelf_continue_watching", contentType = "continue_shelf") {
                 CleanSectionHeader(
                     title = stringResource(R.string.section_continue_watching),
                     count = uiState.continueWatching.size,
@@ -760,7 +785,7 @@ private fun PopulatedBlurryHomeContent(
 
         // Recently Added (with PlayStation-OS horizontal scroll color sync)
         if (recentEntries.isNotEmpty()) {
-            item {
+            item(key = "shelf_recent", contentType = "poster_shelf") {
                 CleanSectionHeader(
                     title = "Recently Added",
                     count = recentEntries.size,
@@ -776,8 +801,7 @@ private fun PopulatedBlurryHomeContent(
                         when (entry) {
                             is RecentShelfEntry.SeriesEntry -> {
                                 val s = entry.series
-                                val seasonsCount = s.episodes.map { it.item.season ?: 1 }.distinct().size
-                                val maxVars = s.episodes.maxOfOrNull { it.variantCount } ?: 1
+                                val (seasonsCount, maxVars) = seriesStats[s.series.id] ?: (1 to 1)
                                 PosterCard(
                                     title = s.series.canonicalTitle,
                                     posterUrl = s.series.posterUrl,
@@ -830,7 +854,7 @@ private fun PopulatedBlurryHomeContent(
 
         // TV Shows & Anime
         if (uiState.series.isNotEmpty()) {
-            item {
+            item(key = "shelf_series", contentType = "poster_shelf") {
                 CleanSectionHeader(
                     title = "TV Shows",
                     count = uiState.series.size,
@@ -843,8 +867,7 @@ private fun PopulatedBlurryHomeContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(uiState.series, key = { it.series.id }) { s ->
-                        val seasonsCount = s.episodes.map { it.item.season ?: 1 }.distinct().size
-                        val maxVars = s.episodes.maxOfOrNull { it.variantCount } ?: 1
+                        val (seasonsCount, maxVars) = seriesStats[s.series.id] ?: (1 to 1)
                         val key = "rs_${s.series.id}"
                         PosterCard(
                             title = s.series.canonicalTitle,
@@ -873,7 +896,7 @@ private fun PopulatedBlurryHomeContent(
 
         // Movies
         if (uiState.movies.isNotEmpty()) {
-            item {
+            item(key = "shelf_movies", contentType = "poster_shelf") {
                 CleanSectionHeader(
                     title = "Movies",
                     count = uiState.movies.size,
@@ -915,7 +938,7 @@ private fun PopulatedBlurryHomeContent(
         // Unwatched
         val totalUnwatched = unwatchedSeries.size + unwatchedMovies.size
         if (totalUnwatched > 0) {
-            item {
+            item(key = "shelf_unwatched", contentType = "poster_shelf") {
                 CleanSectionHeader(
                     title = "Unwatched",
                     count = totalUnwatched,
@@ -927,13 +950,13 @@ private fun PopulatedBlurryHomeContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(unwatchedSeries, key = { "uw_s_${it.series.id}" }) { s ->
-                        val seasonsCount = s.episodes.map { it.item.season ?: 1 }.distinct().size
+                        val (seasonsCount, maxVars) = seriesStats[s.series.id] ?: (1 to 1)
                         PosterCard(
                             title = s.series.canonicalTitle,
                             posterUrl = s.series.posterUrl,
                             subtitle = "$seasonsCount Season${if (seasonsCount == 1) "" else "s"}",
                             rating = s.series.rating,
-                            versionCount = s.episodes.maxOfOrNull { it.variantCount } ?: 1,
+                            versionCount = maxVars,
                             showVersionPill = showVersionPill,
                             cardWidth = 118.dp,
                             testTag = "unwatched_series_${s.series.id}",
@@ -973,7 +996,7 @@ private fun PopulatedBlurryHomeContent(
 
         // Genres
         if (genresList.isNotEmpty()) {
-            item {
+            item(key = "shelf_genres", contentType = "genres_shelf") {
                 CleanSectionHeader(
                     title = "Genres",
                     count = genresList.size,
@@ -1019,7 +1042,7 @@ private fun PopulatedBlurryHomeContent(
 
         // Collapsible Unsorted / Needs Review Shelf (Stage 06 Safe Fallback)
         if (uiState.unsortedItems.isNotEmpty()) {
-            item {
+            item(key = "shelf_unsorted", contentType = "unsorted_shelf") {
                 val foxColors = FoxTheme.colors
                 FluidGlassCard(
                     modifier = Modifier
@@ -1161,6 +1184,17 @@ private fun PlayStationSpotlightCard(
         }
     }
 
+    val context = LocalContext.current
+    val spotlightRequest = remember(artUrl, context) {
+        artUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(900, 480)
+                .precision(Precision.INEXACT)
+                .build()
+        }
+    }
+
     FluidGlassCard(
         modifier = modifier
             .fillMaxWidth()
@@ -1172,12 +1206,12 @@ private fun PlayStationSpotlightCard(
         tintColor = palette.cardTint,
         accentGlow = palette.accentColor,
         highlightAlpha = 0.34f,
-        elevation = 14.dp
+        elevation = 8.dp
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!artUrl.isNullOrBlank()) {
+            if (spotlightRequest != null) {
                 AsyncImage(
-                    model = artUrl,
+                    model = spotlightRequest,
                     contentDescription = "$title spotlight",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

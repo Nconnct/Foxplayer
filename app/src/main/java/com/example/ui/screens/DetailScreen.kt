@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +72,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.data.local.MediaFileEntity
 import com.example.data.local.MediaItemWithFiles
 import com.example.data.local.SeriesWithItems
@@ -138,7 +141,7 @@ fun MovieDetailScreen(
                 .background(titlePalette.backdropSurface),
             contentPadding = PaddingValues(bottom = 84.dp)
         ) {
-            item {
+            item(key = "movie_hero", contentType = "hero") {
                 CinematicDetailHero(
                     title = movie.item.displayTitle,
                     backdropUrl = heroArtUrl,
@@ -154,7 +157,7 @@ fun MovieDetailScreen(
                 )
             }
 
-            item {
+            item(key = "movie_body", contentType = "body") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -314,7 +317,7 @@ fun SeriesDetailScreen(
                 .background(titlePalette.backdropSurface),
             contentPadding = PaddingValues(bottom = 84.dp)
         ) {
-            item {
+            item(key = "series_hero", contentType = "hero") {
                 CinematicDetailHero(
                     title = seriesWithItems.series.canonicalTitle,
                     backdropUrl = heroArtUrl,
@@ -331,7 +334,7 @@ fun SeriesDetailScreen(
                 )
             }
 
-            item {
+            item(key = "series_body", contentType = "body") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -477,7 +480,8 @@ fun SeriesDetailScreen(
             }
 
             // Horizontal 16:9 Episode Cards (matching reference screenshots)
-            item {
+            item(key = "episodes_shelf", contentType = "episodes_shelf") {
+                val context = LocalContext.current
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -489,6 +493,15 @@ fun SeriesDetailScreen(
                         val epNum = ep.item.episodeStart ?: 1
                         val epLabel = "$epNum. ${ep.item.episodeTitle ?: ep.primaryFile?.fileName?.substringBeforeLast('.') ?: "Episode $epNum"}"
                         val thumbUrl = ep.item.backdropUrl
+                        val thumbRequest = remember(thumbUrl, context) {
+                            thumbUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                                ImageRequest.Builder(context)
+                                    .data(url)
+                                    .size(420, 236)
+                                    .precision(Precision.INEXACT)
+                                    .build()
+                            }
+                        }
 
                         Column(
                             modifier = Modifier
@@ -514,9 +527,9 @@ fun SeriesDetailScreen(
                                 )
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    if (!thumbUrl.isNullOrBlank()) {
+                                    if (thumbRequest != null) {
                                         AsyncImage(
-                                            model = thumbUrl,
+                                            model = thumbRequest,
                                             contentDescription = epLabel,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
@@ -696,14 +709,24 @@ private fun CinematicDetailHero(
     onMoreClick: () -> Unit
 ) {
     val foxColors = FoxTheme.colors
+    val context = LocalContext.current
+    val heroRequest = remember(backdropUrl, context) {
+        backdropUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(1080, 720)
+                .precision(Precision.INEXACT)
+                .build()
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(432.dp)
     ) {
-        if (!backdropUrl.isNullOrBlank()) {
+        if (heroRequest != null) {
             AsyncImage(
-                model = backdropUrl,
+                model = heroRequest,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

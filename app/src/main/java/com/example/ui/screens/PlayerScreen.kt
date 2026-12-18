@@ -563,31 +563,35 @@ fun PlayerScreen(
         player.playWhenReady = true
     }
 
-    // Poll progress, A-B loop bounds, clock, and real battery status every 400ms
+    // Poll progress, A-B loop bounds, clock, and real battery status cleanly
+    val clockSdf = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     LaunchedEffect(player, mediaItem?.item?.id, loopPointAMs, loopPointBMs) {
         var tick = 0
-        val sdf = SimpleDateFormat("h:mm a", Locale.getDefault())
         while (true) {
-            currentPosMs = player.currentPosition.coerceAtLeast(0L)
-            durationMs = player.duration.coerceAtLeast(0L)
-            bufferedPct = if (durationMs > 0L) (player.bufferedPosition.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+            val pos = player.currentPosition.coerceAtLeast(0L)
+            val dur = player.duration.coerceAtLeast(0L)
+            currentPosMs = pos
+            durationMs = dur
+            bufferedPct = if (dur > 0L) (player.bufferedPosition.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
 
             // A-B Loop enforcement
             val a = loopPointAMs
             val b = loopPointBMs
-            if (a != null && b != null && b > a + 500L && currentPosMs >= b) {
+            if (a != null && b != null && b > a + 500L && pos >= b) {
                 player.seekTo(a)
             }
 
-            if (tick % 3 == 0) {
-                clockLabel = sdf.format(Date())
+            if (tick % 12 == 0) {
+                clockLabel = clockSdf.format(Date())
+            }
+            if (tick % 35 == 0) {
                 val (pct, chg) = readBatteryStatus(context)
                 batteryPct = pct
                 batteryCharging = chg
             }
 
-            if (tick % 8 == 0 && mediaItem != null && durationMs > 0L && isPlaying) {
-                onSaveProgress(mediaItem.item.id, currentPosMs, durationMs)
+            if (tick % 8 == 0 && mediaItem != null && dur > 0L && isPlaying) {
+                onSaveProgress(mediaItem.item.id, pos, dur)
             }
             tick++
             delay(400L)
@@ -1343,9 +1347,10 @@ fun PlayerScreen(
                             icon = Icons.Filled.PhotoCamera,
                             contentDescription = "Bookmark moment",
                             onClick = {
-                                val label = formatDuration(currentPosMs)
-                                if (bookmarks.none { abs(it.positionMs - currentPosMs) < 1500L }) {
-                                    bookmarks = (bookmarks + VideoBookmark(currentPosMs, "Moment · $label"))
+                                val posNow = player.currentPosition.coerceAtLeast(0L)
+                                val label = formatDuration(posNow)
+                                if (bookmarks.none { abs(it.positionMs - posNow) < 1500L }) {
+                                    bookmarks = (bookmarks + VideoBookmark(posNow, "Moment · $label"))
                                         .sortedBy { it.positionMs }
                                 }
                                 arcToastText = "Moment bookmarked ($label)"
@@ -1413,66 +1418,23 @@ fun PlayerScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     // Contextual Frosted Action Chips (Restore Screen / Skip Intro)
-                    val showRestore = fitMode != FitMode.FIT || pinchScale > 1.03f || isMirrored
-                    val showSkipIntro = mediaItem?.item?.seriesId != null &&
-                        currentPosMs in 5_000L..140_000L && durationMs > 160_000L
-
-                    if (showRestore || showSkipIntro) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 4.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (showRestore) {
-                                GlassShadeSurface(
-                                    modifier = Modifier
-                                        .padding(horizontal = 6.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable {
-                                            fitMode = FitMode.FIT
-                                            pinchScale = 1f
-                                            panOffset = Offset.Zero
-                                            isMirrored = false
-                                        }
-                                        .testTag("player_restore_screen_button"),
-                                    shape = RoundedCornerShape(50),
-                                    tintColor = Color(0x9E20222C),
-                                    highlightAlpha = 0.34f
-                                ) {
-                                    Text(
-                                        text = if (pinchScale > 1.03f) "Reset Zoom (${"%.1f".format(pinchScale)}x)" else "Restore Screen",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
-                            if (showSkipIntro) {
-                                GlassShadeSurface(
-                                    modifier = Modifier
-                                        .padding(horizontal = 6.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable {
-                                            val target = (currentPosMs + 85_000L).coerceAtMost(durationMs)
-                                            player.seekTo(target)
-                                        }
-                                        .testTag("player_skip_intro_button"),
-                                    shape = RoundedCornerShape(50),
-                                    tintColor = Color(0xA6291A16),
-                                    highlightAlpha = 0.38f
-                                ) {
-                                    Text(
-                                        text = "Skip Intro +85s",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = FoxAmber,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
+                    PlayerQuickChipsRow(
+                        showRestore = fitMode != FitMode.FIT || pinchScale > 1.03f || isMirrored,
+                        pinchScale = pinchScale,
+                        isSeriesEpisode = mediaItem?.item?.seriesId != null,
+                        positionProvider = { currentPosMs },
+                        durationProvider = { durationMs },
+                        onResetScreen = {
+                            fitMode = FitMode.FIT
+                            pinchScale = 1f
+                            panOffset = Offset.Zero
+                            isMirrored = false
+                        },
+                        onSkipIntro = {
+                            val target = (player.currentPosition + 85_000L).coerceAtMost(player.duration.coerceAtLeast(0L))
+                            player.seekTo(target)
                         }
-                    }
+                    )
 
                     // 1. Arc Right-Aligned Quick Utility Strip (EQ, Audio, CC, Boost 300%, PiP, Speed, Tools/Quality)
                     Row(
@@ -1542,76 +1504,30 @@ fun PlayerScreen(
                         )
                     }
 
-                    // 2. Full-Width Scrubber Slider + Corner Timestamps Underneath
-                    val sliderMax = durationMs.coerceAtLeast(1L).toFloat()
-                    val displayPos = if (seekDragTargetMs >= 0L) seekDragTargetMs else currentPosMs
-                    val endLabel = if (showRemainingTime && durationMs > 0L) {
-                        "-${formatDuration((durationMs - displayPos).coerceAtLeast(0L))}"
-                    } else {
-                        formatDuration(durationMs)
-                    }
-
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(bufferedPct)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.30f))
-                        )
-                        Slider(
-                            value = displayPos.toFloat().coerceIn(0f, sliderMax),
-                            onValueChange = { pos -> seekDragTargetMs = pos.toLong() },
-                            onValueChangeFinished = {
-                                if (seekDragTargetMs >= 0L) {
-                                    player.seekTo(seekDragTargetMs)
-                                    seekDragTargetMs = -1L
-                                }
-                            },
-                            valueRange = 0f..sliderMax,
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
-                                activeTrackColor = Color.White,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.24f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(28.dp)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = formatDuration(displayPos),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White.copy(alpha = 0.90f)
-                        )
-                        Text(
-                            text = endLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White.copy(alpha = 0.90f),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { showRemainingTime = !showRemainingTime }
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
-                    }
+                    // 2. Full-Width Scrubber Slider + Corner Timestamps Underneath (isolated from parent recomposition)
+                    PlayerBottomScrubberSection(
+                        positionProvider = { currentPosMs },
+                        durationProvider = { durationMs },
+                        bufferedProvider = { bufferedPct },
+                        seekDragTargetProvider = { seekDragTargetMs },
+                        showRemainingTime = showRemainingTime,
+                        onToggleRemainingTime = { showRemainingTime = !showRemainingTime },
+                        onSeekDrag = { seekDragTargetMs = it },
+                        onSeekCommit = {
+                            if (seekDragTargetMs >= 0L) {
+                                player.seekTo(seekDragTargetMs)
+                                seekDragTargetMs = -1L
+                            }
+                        }
+                    )
 
                     // 3. Arc Centered Frosted Glass Pill Dock: [ Lock ] | [ -10s ] [ |< ] [ || ] [ >| ] [ +10s ] | [ Aspect ]
                     GlassShadeSurface(
                         shape = RoundedCornerShape(22.dp),
                         tintColor = Color(0x901C1E28),
                         highlightAlpha = 0.30f,
-                        blurRadius = 22.dp
+                        blurRadius = 22.dp,
+                        enableRealBlur = true
                     ) {
                         Row(
                             modifier = Modifier
@@ -2042,6 +1958,144 @@ fun PlayerScreen(
                 PlayerSheet.NONE -> Unit
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerQuickChipsRow(
+    showRestore: Boolean,
+    pinchScale: Float,
+    isSeriesEpisode: Boolean,
+    positionProvider: () -> Long,
+    durationProvider: () -> Long,
+    onResetScreen: () -> Unit,
+    onSkipIntro: () -> Unit
+) {
+    val pos = positionProvider()
+    val dur = durationProvider()
+    val showSkipIntro = isSeriesEpisode && pos in 5_000L..140_000L && dur > 160_000L
+    if (!showRestore && !showSkipIntro) return
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (showRestore) {
+            GlassShadeSurface(
+                modifier = Modifier
+                    .padding(horizontal = 6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onResetScreen)
+                    .testTag("player_restore_screen_button"),
+                shape = RoundedCornerShape(50),
+                tintColor = Color(0x9E20222C),
+                highlightAlpha = 0.34f
+            ) {
+                Text(
+                    text = if (pinchScale > 1.03f) "Reset Zoom (${"%.1f".format(pinchScale)}x)" else "Restore Screen",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+        }
+        if (showSkipIntro) {
+            GlassShadeSurface(
+                modifier = Modifier
+                    .padding(horizontal = 6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onSkipIntro)
+                    .testTag("player_skip_intro_button"),
+                shape = RoundedCornerShape(50),
+                tintColor = Color(0xA6291A16),
+                highlightAlpha = 0.38f
+            ) {
+                Text(
+                    text = "Skip Intro +85s",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = FoxAmber,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerBottomScrubberSection(
+    positionProvider: () -> Long,
+    durationProvider: () -> Long,
+    bufferedProvider: () -> Float,
+    seekDragTargetProvider: () -> Long,
+    showRemainingTime: Boolean,
+    onToggleRemainingTime: () -> Unit,
+    onSeekDrag: (Long) -> Unit,
+    onSeekCommit: () -> Unit
+) {
+    val currentPos = positionProvider()
+    val duration = durationProvider()
+    val buffered = bufferedProvider()
+    val seekDrag = seekDragTargetProvider()
+
+    val sliderMax = duration.coerceAtLeast(1L).toFloat()
+    val displayPos = if (seekDrag >= 0L) seekDrag else currentPos
+    val endLabel = if (showRemainingTime && duration > 0L) {
+        "-${formatDuration((duration - displayPos).coerceAtLeast(0L))}"
+    } else {
+        formatDuration(duration)
+    }
+
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(buffered)
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.30f))
+        )
+        Slider(
+            value = displayPos.toFloat().coerceIn(0f, sliderMax),
+            onValueChange = { pos -> onSeekDrag(pos.toLong()) },
+            onValueChangeFinished = onSeekCommit,
+            valueRange = 0f..sliderMax,
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Color.White,
+                inactiveTrackColor = Color.White.copy(alpha = 0.24f)
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+        )
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = formatDuration(displayPos),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White.copy(alpha = 0.90f)
+        )
+        Text(
+            text = endLabel,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White.copy(alpha = 0.90f),
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onToggleRemainingTime)
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        )
     }
 }
 

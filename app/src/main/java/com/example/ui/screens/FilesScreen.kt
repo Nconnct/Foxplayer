@@ -51,12 +51,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.ui.components.AmbientBlurryBackdrop
 import com.example.ui.components.FluidGlassCard
 import com.example.ui.components.FluidGlassCircleButton
@@ -267,7 +270,7 @@ fun FilesScreen(
             ) {
                 // Stacked 3-Poster Category Shelves matching reference screenshot
                 if (genreBuckets.isNotEmpty()) {
-                    item {
+                    item(key = "shelf_genres", contentType = "category_shelf") {
                         CategoryShelfSection(
                             title = "Genres",
                             buckets = genreBuckets,
@@ -278,7 +281,7 @@ fun FilesScreen(
                 }
 
                 if (ratingBuckets.isNotEmpty()) {
-                    item {
+                    item(key = "shelf_rating", contentType = "category_shelf") {
                         CategoryShelfSection(
                             title = "Rating",
                             buckets = ratingBuckets,
@@ -289,7 +292,7 @@ fun FilesScreen(
                 }
 
                 if (decadeBuckets.isNotEmpty()) {
-                    item {
+                    item(key = "shelf_release", contentType = "category_shelf") {
                         CategoryShelfSection(
                             title = "Release Date",
                             buckets = decadeBuckets,
@@ -300,7 +303,7 @@ fun FilesScreen(
                 }
 
                 if (certBuckets.isNotEmpty()) {
-                    item {
+                    item(key = "shelf_cert", contentType = "category_shelf") {
                         CategoryShelfSection(
                             title = "Certification",
                             buckets = certBuckets,
@@ -311,7 +314,7 @@ fun FilesScreen(
                 }
 
                 // Bottom Library Summary Tiles (Movies / TV Shows / Others) + Rescan Pill
-                item {
+                item(key = "library_summary", contentType = "summary") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -737,18 +740,28 @@ private fun FannedPosterTile(
     modifier: Modifier = Modifier
 ) {
     val foxColors = FoxTheme.colors
+    val context = LocalContext.current
+    val tileRequest = remember(posterUrl, context) {
+        posterUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(180, 260)
+                .precision(Precision.INEXACT)
+                .build()
+        }
+    }
     Surface(
         modifier = modifier
             .height(82.dp)
             .aspectRatio(0.68f),
         shape = RoundedCornerShape(10.dp),
         color = if (foxColors.isDark) Color(0xFF2E323D) else Color(0xFFF3F4F6),
-        shadowElevation = 4.dp,
+        shadowElevation = 2.dp,
         border = BorderStroke(0.6.dp, Color.White.copy(alpha = if (foxColors.isDark) 0.16f else 0.7f))
     ) {
-        if (!posterUrl.isNullOrBlank()) {
-            SubcomposeAsyncImage(
-                model = posterUrl,
+        if (tileRequest != null) {
+            AsyncImage(
+                model = tileRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

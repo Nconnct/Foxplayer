@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.ColorUtils
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import coil.size.Precision
 import com.example.ui.components.FoxImageLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -62,6 +63,7 @@ val LocalDynamicMediaPalette = compositionLocalOf { DefaultMediaPalettes.Dark }
 
 object DynamicPaletteExtractor {
     private val cache = LruCache<String, MediaPalette>(64)
+    private val seedCache = LruCache<String, MediaPalette>(64)
 
     fun getCached(url: String?, isDark: Boolean): MediaPalette? {
         if (url.isNullOrBlank()) return null
@@ -82,13 +84,16 @@ object DynamicPaletteExtractor {
                 val loader = FoxImageLoader.get(context)
                 val request = ImageRequest.Builder(context)
                     .data(imageUrl)
-                    .size(160, 200)
+                    .size(48, 72)
+                    .precision(Precision.INEXACT)
                     .allowHardware(false)
                     .build()
                 val result = loader.execute(request)
                 if (result is SuccessResult) {
                     val bitmap = (result.drawable as? BitmapDrawable)?.bitmap ?: return@withContext null
-                    val palette = extractPaletteFromBitmap(bitmap, isDark)
+                    val palette = withContext(Dispatchers.Default) {
+                        extractPaletteFromBitmap(bitmap, isDark)
+                    }
                     cache.put(cacheKey, palette)
                     palette
                 } else {
@@ -233,10 +238,12 @@ object DynamicPaletteExtractor {
      */
     fun seedPaletteForTitle(title: String?, isDark: Boolean): MediaPalette {
         if (title.isNullOrBlank()) return if (isDark) DefaultMediaPalettes.Dark else DefaultMediaPalettes.Light
+        val key = "${title.lowercase()}|$isDark"
+        seedCache.get(key)?.let { return it }
         val h = (abs(title.lowercase().hashCode()) % 360).toFloat()
         val baseHsl = floatArrayOf(h, 0.28f, 0.24f)
         val vibHsl = floatArrayOf((h + 18f) % 360f, 0.62f, 0.58f)
-        return buildPaletteFromHsl(baseHsl, vibHsl, isDark)
+        return buildPaletteFromHsl(baseHsl, vibHsl, isDark).also { seedCache.put(key, it) }
     }
 
     private fun buildPaletteFromHsl(
@@ -340,7 +347,7 @@ fun rememberAnimatedMediaPalette(
         }
     }
 
-    val animSpec = tween<Color>(durationMillis = 620)
+    val animSpec = remember { tween<Color>(durationMillis = 340, easing = androidx.compose.animation.core.FastOutSlowInEasing) }
     val backdropSurface by animateColorAsState(targetPalette.backdropSurface, animSpec, label = "dyn_surface")
     val backdropDeep by animateColorAsState(targetPalette.backdropDeep, animSpec, label = "dyn_deep")
     val cardTint by animateColorAsState(targetPalette.cardTint, animSpec, label = "dyn_card")

@@ -46,11 +46,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -77,41 +78,45 @@ fun GlassShadeSurface(
     tintColor: Color = Color(0x8A1D1F28),
     highlightAlpha: Float = 0.28f,
     blurRadius: Dp = 18.dp,
+    enableRealBlur: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val borderBrush = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = highlightAlpha),
-            Color.White.copy(alpha = 0.08f),
-            Color.White.copy(alpha = 0.14f)
+    val borderBrush = remember(highlightAlpha) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = highlightAlpha),
+                Color.White.copy(alpha = 0.08f),
+                Color.White.copy(alpha = 0.14f)
+            )
         )
-    )
+    }
+    val fillBrush = remember(tintColor) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.12f),
+                tintColor,
+                Color(0x99101116)
+            )
+        )
+    }
 
     Box(
         modifier = modifier
-            .shadow(elevation = 12.dp, shape = shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(elevation = 6.dp, shape = shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
     ) {
-        // Blurred smoked-glass inner backdrop layer (does not blur foreground icons)
+        // Frosted smoked-glass inner backdrop layer (does not blur foreground icons)
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (enableRealBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         Modifier.blur(blurRadius)
                     } else {
                         Modifier
                     }
                 )
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.12f),
-                            tintColor,
-                            Color(0x99101116)
-                        )
-                    )
-                )
+                .background(fillBrush)
         )
 
         // Specular frosted rim + crisp foreground slot
@@ -163,27 +168,21 @@ fun GlassIconButton(
             modifier = Modifier.size(visualSize),
             shape = CircleShape,
             tintColor = shadeTint,
-            highlightAlpha = if (accentActive) 0.42f else 0.28f
+            highlightAlpha = if (accentActive) 0.42f else 0.28f,
+            enableRealBlur = false
         ) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val auraBrush = Brush.radialGradient(
+                            colors = listOf(resolvedTint.copy(alpha = 0.18f), Color.Transparent),
+                            radius = (size.minDimension * 0.45f).coerceAtLeast(1f)
+                        )
+                        onDrawBehind { drawCircle(brush = auraBrush) }
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                // Soft ambient icon glow halo behind the crisp foreground icon
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = resolvedTint.copy(alpha = 0.35f),
-                    modifier = Modifier
-                        .size(iconSize + 5.dp)
-                        .then(
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                Modifier.blur(6.dp)
-                            } else {
-                                Modifier.alpha(0.25f)
-                            }
-                        )
-                )
                 Icon(
                     imageVector = icon,
                     contentDescription = contentDescription,
@@ -216,24 +215,16 @@ fun GlassGroupIconButton(
             .then(if (testTagName != null) Modifier.testTag(testTagName) else Modifier)
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(10.dp),
+            .padding(10.dp)
+            .drawWithCache {
+                val auraBrush = Brush.radialGradient(
+                    colors = listOf(resolvedTint.copy(alpha = 0.14f), Color.Transparent),
+                    radius = (size.minDimension * 0.45f).coerceAtLeast(1f)
+                )
+                onDrawBehind { drawCircle(brush = auraBrush) }
+            },
         contentAlignment = Alignment.Center
     ) {
-        // Subtle frosted blurry glow under the crisp icon
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = resolvedTint.copy(alpha = 0.32f),
-            modifier = Modifier
-                .size(iconSize + 5.dp)
-                .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.blur(5.dp)
-                    } else {
-                        Modifier.alpha(0.2f)
-                    }
-                )
-        )
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
