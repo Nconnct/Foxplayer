@@ -137,4 +137,34 @@ class PosterEnrichmentParserTest {
         assertTrue(movie?.posterUrl?.endsWith("._V1_FMjpg_UX1000_.jpg") == true)
         assertEquals("imdb:tt10872600", movie?.providerId)
     }
+
+    @Test
+    fun `parseImdbJsonLdObject extracts official IMDb rating, certification, genres, and UX1000 poster`() {
+        val jsonLd = JSONObject(
+            """
+            {
+              "@type": "TVSeries",
+              "name": "True Detective",
+              "image": "https://m.media-amazon.com/images/M/MV5BNTEz._V1_.jpg",
+              "contentRating": "TV-MA",
+              "datePublished": "2014-01-12",
+              "genre": ["Crime", "Drama", "Mystery"],
+              "description": "Seasonal anthology series following police investigations.",
+              "aggregateRating": {
+                "ratingValue": 8.9
+              }
+            }
+            """.trimIndent()
+        )
+
+        val parsed = service.parseImdbJsonLdObject(jsonLd, imdbId = "tt2356777", fallbackTitle = "True Detective")
+        assertNotNull(parsed)
+        assertEquals("True Detective", parsed?.canonicalTitle)
+        assertEquals(8.9, parsed?.rating ?: 0.0, 0.01)
+        assertEquals("TV-MA", parsed?.certification)
+        assertEquals("1/12/2014", parsed?.releaseDate)
+        assertEquals("Crime,Drama,Mystery", parsed?.genres)
+        assertEquals("https://m.media-amazon.com/images/M/MV5BNTEz._V1_FMjpg_UX1000_.jpg", parsed?.posterUrl)
+        assertEquals("imdb:tt2356777", parsed?.providerId)
+    }
 }

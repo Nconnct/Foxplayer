@@ -39,6 +39,7 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 
 data class AiMediaIdentification(
     val canonicalTitle: String,
+    val imdbId: String? = null,
     val mediaType: String, // "movie" | "show" | "anime"
     val releaseYear: Int?,
     val season: Int?,
@@ -56,6 +57,7 @@ class AiRecognitionRepository {
     private val recognitionSchema = Schema.obj(
         properties = mapOf(
             "canonicalTitle" to Schema.string(description = "Official title of the movie, web series, or anime"),
+            "imdbId" to Schema.string(description = "Official IMDb title ID starting with tt (e.g. tt0903747) if known", nullable = true),
             "mediaType" to Schema.enumeration(
                 values = listOf("movie", "show", "anime"),
                 description = "Whether the title is a movie, live-action web/TV show, or anime"
@@ -75,17 +77,18 @@ class AiRecognitionRepository {
                 description = "True if this represents a real movie, film, web series, or anime; false if personal camera clip"
             )
         ),
-        optionalProperties = listOf("releaseYear", "season", "episodeNumber", "episodeTitle")
+        optionalProperties = listOf("imdbId", "releaseYear", "season", "episodeNumber", "episodeTitle")
     )
 
     private val systemPrompt = content {
         text(
             "You are FoxPlayer's media identification engine. Given a raw video filename, " +
                 "parent folder path, and parsed hints (which may contain typos like 'braking bd', " +
-                "abbreviations like 'BB' or 'GOT', release tags, or anime season folders), identify " +
-                "the exact movie, film, web series, or anime. For anime like Solo Leveling Season 2, " +
-                "correctly distinguish cour/season titles. If the file looks like a personal phone/camera " +
-                "recording rather than a film or series, set isRecognizedEntertainment=false."
+                "abbreviations like 'BB' or 'GOT', release tags, IMDb tt-IDs, or anime season folders), identify " +
+                "the exact movie, film, web series, or anime and provide its official IMDb tt-ID when known. " +
+                "For anime like Solo Leveling Season 2, correctly distinguish cour/season titles. " +
+                "If the file looks like a personal phone/camera recording rather than a film or series, " +
+                "set isRecognizedEntertainment=false."
         )
     }
 
@@ -198,8 +201,13 @@ class AiRecognitionRepository {
                 emptyList()
             }
 
+            val rawImdb = if (json.isNull("imdbId")) null else {
+                json.optString("imdbId").trim().lowercase()
+                    .takeIf { it.matches(Regex("^tt\\d{7,9}$")) }
+            }
             val identification = AiMediaIdentification(
                 canonicalTitle = json.getString("canonicalTitle"),
+                imdbId = rawImdb,
                 mediaType = json.optString("mediaType", mediaTypeHint),
                 releaseYear = if (json.isNull("releaseYear")) null else json.optInt("releaseYear").takeIf { it > 1800 },
                 season = if (json.isNull("season")) seasonHint else json.optInt("season").takeIf { it >= 0 },

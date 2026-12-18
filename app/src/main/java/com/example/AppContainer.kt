@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.example.ai.AiRecognitionRepository
 import com.example.data.local.FoxDatabase
+import com.example.data.local.ImdbEmbeddedDatabase
 import com.example.data.local.SettingsDataStore
 import com.example.data.remote.MediaServerClient
 import com.example.data.remote.PosterEnrichmentService
@@ -37,6 +38,10 @@ class AppContainer(context: Context) {
         VideoFrameThumbnailer(appContext)
     }
 
+    val imdbDatabase: ImdbEmbeddedDatabase by lazy {
+        ImdbEmbeddedDatabase(appContext)
+    }
+
     val aiRepository: AiRecognitionRepository by lazy {
         AiRecognitionRepository()
     }
@@ -54,6 +59,7 @@ class AppContainer(context: Context) {
             db = database,
             scanner = scanner,
             thumbnailer = thumbnailer,
+            imdbDb = imdbDatabase,
             aiRepo = aiRepository,
             posterService = posterService,
             serverClient = mediaServerClient,

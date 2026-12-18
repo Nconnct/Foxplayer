@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.ai.AiMediaIdentification
 import com.example.ai.AiRecognitionRepository
 import com.example.data.local.FoxDatabase
+import com.example.data.local.ImdbEmbeddedDatabase
 import com.example.data.local.MatchCacheEntity
 import com.example.data.local.MediaFileEntity
 import com.example.data.local.MediaItemEntity
@@ -26,6 +27,7 @@ import com.example.data.scanner.VideoFrameThumbnailer
 import com.example.domain.parser.Deduplicator
 import com.example.domain.parser.FuzzySeriesMatcher
 import com.example.domain.parser.MediaParser
+import com.example.domain.parser.MediaRecognitionAlgorithm
 import com.example.domain.parser.ParseStatus
 import com.example.domain.parser.ParsedMediaType
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +48,7 @@ class LibraryRepository(
     private val db: FoxDatabase,
     private val scanner: SafMediaScanner,
     private val thumbnailer: VideoFrameThumbnailer,
+    private val imdbDb: ImdbEmbeddedDatabase,
     private val aiRepo: AiRecognitionRepository,
     private val posterService: PosterEnrichmentService,
     private val serverClient: MediaServerClient,
@@ -554,12 +557,39 @@ class LibraryRepository(
         var resolvedYear = yearHint
         var genres: String? = null
         var overview: String? = null
+        var rating: Double? = null
+        var country: String? = null
+        var certification: String? = null
         var episodeTitle: String? = null
         var posterQuery = queryTitle
+        var imdbIdHint = MediaRecognitionAlgorithm.extractImdbId(displayPath, fileName, queryTitle)
         var aiRecognized = false
         var aiError: String? = null
 
-        if (aiEnabled) {
+        // Tier 1: Embedded Offline IMDb Catalog + Hybrid AI Title Matching Algorithm
+        val embeddedMatch = imdbDb.findBestMatch(
+            queryTitle = queryTitle,
+            displayPath = displayPath,
+            yearHint = yearHint,
+            mediaTypeHint = mediaTypeHint
+        )
+        if (embeddedMatch != null) {
+            val e = embeddedMatch.entry
+            canonicalTitle = e.title
+            resolvedType = e.mediaType
+            resolvedYear = e.year ?: resolvedYear
+            genres = e.genres ?: genres
+            overview = e.overview ?: overview
+            rating = e.rating ?: rating
+            country = e.country ?: country
+            certification = e.certification ?: certification
+            posterQuery = e.title
+            imdbIdHint = e.imdbId
+            aiRecognized = true
+        }
+
+        // Tier 2: Gemini AI Disambiguation for ambiguous/cryptic files when offline confidence is below threshold
+        if (aiEnabled && (embeddedMatch == null || embeddedMatch.confidence < 0.78)) {
             val aiResult = aiRepo.recognizeMedia(
                 fileName = fileName,
                 displayPath = displayPath,
@@ -578,7 +608,20 @@ class LibraryRepository(
                     if (ai.synopsis.isNotBlank()) overview = ai.synopsis
                     episodeTitle = ai.episodeTitle
                     posterQuery = ai.posterSearchQuery.ifBlank { ai.canonicalTitle }
+                    imdbIdHint = ai.imdbId ?: imdbIdHint
                     aiRecognized = true
+
+                    // Cross-check Gemini result against embedded IMDb catalog to backfill rating/certification/ID
+                    val dbVerify = imdbDb.findById(imdbIdHint)
+                        ?: imdbDb.findBestMatch(ai.canonicalTitle, displayPath, ai.releaseYear, ai.mediaType)?.entry
+                    if (dbVerify != null) {
+                        imdbIdHint = imdbIdHint ?: dbVerify.imdbId
+                        rating = rating ?: dbVerify.rating
+                        country = country ?: dbVerify.country
+                        certification = certification ?: dbVerify.certification
+                        genres = genres ?: dbVerify.genres
+                        overview = overview ?: dbVerify.overview
+                    }
                 }
             }.onFailure { err ->
                 Log.w(TAG, "AI recognition unavailable for $queryTitle: ${err.message}")
@@ -586,12 +629,13 @@ class LibraryRepository(
             }
         }
 
-        // Enrich with original poster from TMDB (if key present), TVmaze, IMDb Suggestions, AniList, iTunes, Wikipedia
+        // Tier 3: Live IMDb ID + JSON-LD + IMDb Suggestion + TMDB/TVmaze/AniList/iTunes/Wikipedia poster lookup
         val artwork: EnrichedArtwork? = posterService.lookupArtwork(
             title = posterQuery,
             mediaType = resolvedType,
             year = resolvedYear,
-            tmdbApiKey = tmdbApiKey
+            tmdbApiKey = tmdbApiKey,
+            imdbIdHint = imdbIdHint
         )
 
         val finalTitle = artwork?.canonicalTitle?.takeIf { it.isNotBlank() } ?: canonicalTitle
@@ -600,11 +644,11 @@ class LibraryRepository(
         val finalOverview = artwork?.overview ?: overview
         val finalGenres = artwork?.genres ?: genres
         val finalYear = artwork?.year ?: resolvedYear
-        val finalRating = artwork?.rating
-        val finalCountry = artwork?.country
+        val finalRating = artwork?.rating ?: rating
+        val finalCountry = artwork?.country ?: country
         val finalReleaseDate = artwork?.releaseDate
-        val finalCertification = artwork?.certification
-        val finalProviderId = artwork?.providerId
+        val finalCertification = artwork?.certification ?: certification
+        val finalProviderId = artwork?.providerId ?: imdbIdHint?.let { "imdb:$it" }
 
         if (finalPoster != null || aiRecognized) {
             matchCacheDao.upsertMatch(
@@ -622,7 +666,7 @@ class LibraryRepository(
                     releaseDate = finalReleaseDate,
                     certification = finalCertification,
                     providerId = finalProviderId,
-                    confidence = if (aiRecognized) 0.94 else 0.80
+                    confidence = if (embeddedMatch != null) embeddedMatch.confidence else if (aiRecognized) 0.94 else 0.80
                 )
             )
         }
@@ -669,23 +713,28 @@ class LibraryRepository(
         )
 
         val ai = aiResult.getOrElse { return@withContext Result.failure(it) }
+        val embeddedEntry = imdbDb.findById(ai.imdbId)
+            ?: imdbDb.findBestMatch(ai.canonicalTitle, repFile.displayPath, ai.releaseYear, ai.mediaType)?.entry
+        val imdbHint = ai.imdbId ?: embeddedEntry?.imdbId
+
         val artwork = posterService.lookupArtwork(
             title = ai.posterSearchQuery.ifBlank { ai.canonicalTitle },
             mediaType = ai.mediaType,
             year = ai.releaseYear,
-            tmdbApiKey = settings.tmdbApiKey
+            tmdbApiKey = settings.tmdbApiKey,
+            imdbIdHint = imdbHint
         )
 
-        val finalTitle = artwork?.canonicalTitle?.takeIf { it.isNotBlank() } ?: ai.canonicalTitle
+        val finalTitle = artwork?.canonicalTitle?.takeIf { it.isNotBlank() } ?: embeddedEntry?.title ?: ai.canonicalTitle
         val finalPoster = artwork?.posterUrl ?: itemWithFiles.item.posterUrl
         var finalBackdrop = artwork?.backdropUrl ?: finalPoster
-        var finalOverview = artwork?.overview ?: ai.synopsis.takeIf { it.isNotBlank() } ?: itemWithFiles.item.overview
-        val finalGenres = artwork?.genres ?: ai.genres.takeIf { it.isNotEmpty() }?.joinToString(",")
-        val finalYear = artwork?.year ?: ai.releaseYear ?: itemWithFiles.item.year
-        val finalRating = artwork?.rating ?: itemWithFiles.item.rating
-        val finalCountry = artwork?.country ?: itemWithFiles.item.country
+        var finalOverview = artwork?.overview ?: ai.synopsis.takeIf { it.isNotBlank() } ?: embeddedEntry?.overview ?: itemWithFiles.item.overview
+        val finalGenres = artwork?.genres ?: embeddedEntry?.genres ?: ai.genres.takeIf { it.isNotEmpty() }?.joinToString(",")
+        val finalYear = artwork?.year ?: ai.releaseYear ?: embeddedEntry?.year ?: itemWithFiles.item.year
+        val finalRating = artwork?.rating ?: embeddedEntry?.rating ?: itemWithFiles.item.rating
+        val finalCountry = artwork?.country ?: embeddedEntry?.country ?: itemWithFiles.item.country
         val finalReleaseDate = artwork?.releaseDate ?: itemWithFiles.item.releaseDate
-        val finalCertification = artwork?.certification ?: itemWithFiles.item.certification
+        val finalCertification = artwork?.certification ?: embeddedEntry?.certification ?: itemWithFiles.item.certification
 
         var seriesId = itemWithFiles.item.seriesId
         val isEpisodic = ai.mediaType == "show" || ai.mediaType == "anime"
@@ -782,23 +831,25 @@ class LibraryRepository(
         val allSeries = seriesDao.observeAllSeriesWithEpisodes().first()
         for (sw in allSeries) {
             val s = sw.series
-            val needsSeriesArt = s.posterUrl.isNullOrBlank() || s.country.isNullOrBlank()
+            val needsSeriesArt = s.posterUrl.isNullOrBlank() || s.country.isNullOrBlank() || s.rating == null
             val needsEpisodeStills = sw.episodes.any { it.item.backdropUrl.isNullOrBlank() }
             if (!needsSeriesArt && !needsEpisodeStills) continue
 
-            val art = posterService.lookupArtwork(s.canonicalTitle, s.mediaType, s.year, tmdbKey)
-            if (art != null) {
+            val dbEntry = imdbDb.findBestMatch(s.canonicalTitle, yearHint = s.year, mediaTypeHint = s.mediaType)?.entry
+            val imdbHint = s.providerId?.takeIf { it.startsWith("imdb:") }?.removePrefix("imdb:") ?: dbEntry?.imdbId
+            val art = posterService.lookupArtwork(s.canonicalTitle, s.mediaType, s.year, tmdbKey, imdbIdHint = imdbHint)
+            if (art != null || dbEntry != null) {
                 seriesDao.updateSeries(
                     s.copy(
-                        posterUrl = art.posterUrl ?: s.posterUrl,
-                        backdropUrl = art.backdropUrl ?: s.backdropUrl,
-                        overview = art.overview ?: s.overview,
-                        genres = art.genres ?: s.genres,
-                        rating = art.rating ?: s.rating,
-                        country = art.country ?: s.country,
-                        releaseDate = art.releaseDate ?: s.releaseDate,
-                        certification = art.certification ?: s.certification,
-                        providerId = art.providerId ?: s.providerId
+                        posterUrl = art?.posterUrl ?: s.posterUrl,
+                        backdropUrl = art?.backdropUrl ?: s.backdropUrl,
+                        overview = art?.overview ?: dbEntry?.overview ?: s.overview,
+                        genres = art?.genres ?: dbEntry?.genres ?: s.genres,
+                        rating = art?.rating ?: dbEntry?.rating ?: s.rating,
+                        country = art?.country ?: dbEntry?.country ?: s.country,
+                        releaseDate = art?.releaseDate ?: s.releaseDate,
+                        certification = art?.certification ?: dbEntry?.certification ?: s.certification,
+                        providerId = art?.providerId ?: dbEntry?.let { "imdb:${it.imdbId}" } ?: s.providerId
                     )
                 )
             }
@@ -829,24 +880,26 @@ class LibraryRepository(
         for (m in moviesNeedingArt) {
             val fullItem = itemDao.getItemWithFiles(m.id) ?: continue
             val cleanQuery = m.displayTitle.substringBefore(" (").substringBefore(" Part ").trim()
-            val art = posterService.lookupArtwork(cleanQuery, "movie", m.year, tmdbKey)
+            val dbEntry = imdbDb.findBestMatch(cleanQuery, yearHint = m.year, mediaTypeHint = "movie")?.entry
+            val imdbHint = m.providerId?.takeIf { it.startsWith("imdb:") }?.removePrefix("imdb:") ?: dbEntry?.imdbId
+            val art = posterService.lookupArtwork(cleanQuery, "movie", m.year, tmdbKey, imdbIdHint = imdbHint)
             val fallbackFrame = if (art?.posterUrl == null) {
                 fullItem.primaryFile?.sourcePath?.let {
                     thumbnailer.getOrExtractFrameUri(it, m.canonicalKey)
                 }
             } else null
-            if (art?.posterUrl != null || fallbackFrame != null) {
+            if (art?.posterUrl != null || fallbackFrame != null || dbEntry != null) {
                 itemDao.updateMediaItem(
                     m.copy(
                         posterUrl = art?.posterUrl ?: fallbackFrame ?: m.posterUrl,
                         backdropUrl = art?.backdropUrl ?: art?.posterUrl ?: fallbackFrame ?: m.backdropUrl,
-                        overview = art?.overview ?: m.overview,
-                        genres = art?.genres ?: m.genres,
-                        rating = art?.rating ?: m.rating,
-                        country = art?.country ?: m.country,
+                        overview = art?.overview ?: dbEntry?.overview ?: m.overview,
+                        genres = art?.genres ?: dbEntry?.genres ?: m.genres,
+                        rating = art?.rating ?: dbEntry?.rating ?: m.rating,
+                        country = art?.country ?: dbEntry?.country ?: m.country,
                         releaseDate = art?.releaseDate ?: m.releaseDate,
-                        certification = art?.certification ?: m.certification,
-                        providerId = art?.providerId ?: m.providerId
+                        certification = art?.certification ?: dbEntry?.certification ?: m.certification,
+                        providerId = art?.providerId ?: dbEntry?.let { "imdb:${it.imdbId}" } ?: m.providerId
                     )
                 )
             }
@@ -858,19 +911,21 @@ class LibraryRepository(
         val allSeries = seriesDao.observeAllSeriesWithEpisodes().first()
         for (sw in allSeries) {
             val s = sw.series
-            val art = posterService.lookupArtwork(s.canonicalTitle, s.mediaType, s.year, tmdbApiKey)
-            if (art?.posterUrl != null) {
+            val dbEntry = imdbDb.findBestMatch(s.canonicalTitle, yearHint = s.year, mediaTypeHint = s.mediaType)?.entry
+            val imdbHint = s.providerId?.takeIf { it.startsWith("imdb:") }?.removePrefix("imdb:") ?: dbEntry?.imdbId
+            val art = posterService.lookupArtwork(s.canonicalTitle, s.mediaType, s.year, tmdbApiKey, imdbIdHint = imdbHint)
+            if (art?.posterUrl != null || dbEntry != null) {
                 seriesDao.updateSeries(
                     s.copy(
-                        posterUrl = art.posterUrl,
-                        backdropUrl = art.backdropUrl ?: s.backdropUrl,
-                        overview = art.overview ?: s.overview,
-                        genres = art.genres ?: s.genres,
-                        rating = art.rating ?: s.rating,
-                        country = art.country ?: s.country,
-                        releaseDate = art.releaseDate ?: s.releaseDate,
-                        certification = art.certification ?: s.certification,
-                        providerId = art.providerId ?: s.providerId
+                        posterUrl = art?.posterUrl ?: s.posterUrl,
+                        backdropUrl = art?.backdropUrl ?: s.backdropUrl,
+                        overview = art?.overview ?: dbEntry?.overview ?: s.overview,
+                        genres = art?.genres ?: dbEntry?.genres ?: s.genres,
+                        rating = art?.rating ?: dbEntry?.rating ?: s.rating,
+                        country = art?.country ?: dbEntry?.country ?: s.country,
+                        releaseDate = art?.releaseDate ?: s.releaseDate,
+                        certification = art?.certification ?: dbEntry?.certification ?: s.certification,
+                        providerId = art?.providerId ?: dbEntry?.let { "imdb:${it.imdbId}" } ?: s.providerId
                     )
                 )
                 updated++
@@ -896,24 +951,26 @@ class LibraryRepository(
         val moviesList = itemDao.observeMovies().first()
         for (m in moviesList) {
             val cleanQuery = m.item.displayTitle.substringBefore(" (").substringBefore(" Part ").trim()
-            val art = posterService.lookupArtwork(cleanQuery, "movie", m.item.year, tmdbApiKey)
+            val dbEntry = imdbDb.findBestMatch(cleanQuery, yearHint = m.item.year, mediaTypeHint = "movie")?.entry
+            val imdbHint = m.item.providerId?.takeIf { it.startsWith("imdb:") }?.removePrefix("imdb:") ?: dbEntry?.imdbId
+            val art = posterService.lookupArtwork(cleanQuery, "movie", m.item.year, tmdbApiKey, imdbIdHint = imdbHint)
             val fallbackFrame = if (art?.posterUrl == null) {
                 m.primaryFile?.sourcePath?.let {
                     thumbnailer.getOrExtractFrameUri(it, m.item.canonicalKey)
                 }
             } else null
-            if (art?.posterUrl != null || fallbackFrame != null) {
+            if (art?.posterUrl != null || fallbackFrame != null || dbEntry != null) {
                 itemDao.updateMediaItem(
                     m.item.copy(
                         posterUrl = art?.posterUrl ?: fallbackFrame ?: m.item.posterUrl,
                         backdropUrl = art?.backdropUrl ?: art?.posterUrl ?: fallbackFrame ?: m.item.backdropUrl,
-                        overview = art?.overview ?: m.item.overview,
-                        genres = art?.genres ?: m.item.genres,
-                        rating = art?.rating ?: m.item.rating,
-                        country = art?.country ?: m.item.country,
+                        overview = art?.overview ?: dbEntry?.overview ?: m.item.overview,
+                        genres = art?.genres ?: dbEntry?.genres ?: m.item.genres,
+                        rating = art?.rating ?: dbEntry?.rating ?: m.item.rating,
+                        country = art?.country ?: dbEntry?.country ?: m.item.country,
                         releaseDate = art?.releaseDate ?: m.item.releaseDate,
-                        certification = art?.certification ?: m.item.certification,
-                        providerId = art?.providerId ?: m.item.providerId
+                        certification = art?.certification ?: dbEntry?.certification ?: m.item.certification,
+                        providerId = art?.providerId ?: dbEntry?.let { "imdb:${it.imdbId}" } ?: m.item.providerId
                     )
                 )
                 updated++

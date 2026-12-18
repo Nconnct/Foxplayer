@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import android.util.Log
+import com.example.domain.parser.MediaRecognitionAlgorithm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -14,6 +15,10 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "PosterEnrichment"
+private val JSON_LD_REGEX = Regex(
+    """<script\s+type=["']application/ld\+json["'][^>]*>(.*?)</script>""",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+)
 
 data class EpisodeMetadata(
     val season: Int,
@@ -59,17 +64,43 @@ class PosterEnrichmentService {
         title: String,
         mediaType: String, // "movie" | "show" | "anime"
         year: Int?,
-        tmdbApiKey: String
+        tmdbApiKey: String,
+        imdbIdHint: String? = null
     ): EnrichedArtwork? = withContext(Dispatchers.IO) {
-        if (title.isBlank()) return@withContext null
+        if (title.isBlank() && imdbIdHint.isNullOrBlank()) return@withContext null
+
+        val cleanImdbId = imdbIdHint?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.matches(Regex("^tt\\d{7,9}$")) }
+
+        // 0. Exact IMDb ID match (from filename, embedded IMDb DB, or Gemini AI) -> ultra-reliable IMDb poster & rating + episode stills
+        if (cleanImdbId != null) {
+            val imdbDirect = fetchImdbById(cleanImdbId, fallbackTitle = title)
+            if (imdbDirect != null) {
+                if (mediaType != "movie") {
+                    val tvSupplement = fetchFromTvMaze(imdbDirect.canonicalTitle.ifBlank { title })
+                    if (tvSupplement != null) {
+                        return@withContext imdbDirect.copy(
+                            backdropUrl = tvSupplement.backdropUrl ?: imdbDirect.backdropUrl ?: imdbDirect.posterUrl,
+                            country = imdbDirect.country ?: tvSupplement.country,
+                            releaseDate = imdbDirect.releaseDate ?: tvSupplement.releaseDate,
+                            certification = imdbDirect.certification ?: tvSupplement.certification,
+                            providerId = tvSupplement.providerId ?: imdbDirect.providerId,
+                            episodeMap = tvSupplement.episodeMap
+                        )
+                    }
+                }
+                if (!imdbDirect.posterUrl.isNullOrBlank()) {
+                    return@withContext imdbDirect
+                }
+            }
+        }
 
         // 1. Optional user-configured TMDB key gives richest posters, backdrops & episode stills
-        if (tmdbApiKey.isNotBlank() && mediaType != "anime") {
+        if (tmdbApiKey.isNotBlank() && mediaType != "anime" && title.isNotBlank()) {
             fetchFromTmdb(title, mediaType, year, tmdbApiKey)?.let { return@withContext it }
         }
 
         // 2. Anime -> AniList GraphQL (official cover + widescreen banner + genres + score)
-        if (mediaType == "anime") {
+        if (mediaType == "anime" && title.isNotBlank()) {
             fetchFromAniList(title)?.let { ani ->
                 // Supplement missing still frames from TVmaze if available
                 val tvSupplement = fetchFromTvMaze(title)
@@ -85,28 +116,25 @@ class PosterEnrichmentService {
             }
         }
 
-        // 3. TV / Web Series -> TVmaze (portrait poster + widescreen background + full episode stills!)
-        if (mediaType == "show") {
+        // 3. TV / Web Series -> TVmaze + IMDb enrichment (poster + backdrop + IMDb rating/cert + full episode stills)
+        if (mediaType == "show" && title.isNotBlank()) {
             val tvMaze = fetchFromTvMaze(title)
-            if (tvMaze != null && !tvMaze.posterUrl.isNullOrBlank()) {
-                return@withContext tvMaze
+            val imdb = fetchFromImdbSuggestion(title, wantSeries = true, year = year)
+            if (tvMaze != null) {
+                return@withContext tvMaze.copy(
+                    posterUrl = imdb?.posterUrl ?: tvMaze.posterUrl,
+                    backdropUrl = tvMaze.backdropUrl ?: imdb?.backdropUrl ?: imdb?.posterUrl ?: tvMaze.posterUrl,
+                    rating = imdb?.rating ?: tvMaze.rating,
+                    certification = imdb?.certification ?: tvMaze.certification,
+                    overview = tvMaze.overview ?: imdb?.overview,
+                    genres = tvMaze.genres ?: imdb?.genres
+                )
             }
-            // If TVmaze missed or lacked art, try IMDb Suggestion API
-            fetchFromImdbSuggestion(title, wantSeries = true, year = year)?.let { imdb ->
-                return@withContext if (tvMaze != null) {
-                    tvMaze.copy(
-                        posterUrl = imdb.posterUrl ?: tvMaze.posterUrl,
-                        backdropUrl = tvMaze.backdropUrl ?: imdb.backdropUrl ?: imdb.posterUrl
-                    )
-                } else {
-                    imdb
-                }
-            }
-            if (tvMaze != null) return@withContext tvMaze
+            if (imdb != null) return@withContext imdb
         }
 
-        // 4. Movies -> IMDb Public Suggestion API first (official theatrical posters worldwide), then iTunes, then Wikipedia
-        if (mediaType == "movie") {
+        // 4. Movies -> IMDb Public Suggestion + IMDb JSON-LD first (official theatrical posters + ratings worldwide), then iTunes, then Wikipedia
+        if (mediaType == "movie" && title.isNotBlank()) {
             val imdb = fetchFromImdbSuggestion(title, wantSeries = false, year = year)
             val itunes = fetchFromItunesMovies(title, year)
             if (imdb != null && !imdb.posterUrl.isNullOrBlank()) {
@@ -122,14 +150,16 @@ class PosterEnrichmentService {
         }
 
         // 5. Cross-provider fallbacks
-        fetchFromImdbSuggestion(title, wantSeries = mediaType != "movie", year = year)
-            ?.let { return@withContext it }
+        if (title.isNotBlank()) {
+            fetchFromImdbSuggestion(title, wantSeries = mediaType != "movie", year = year)
+                ?.let { return@withContext it }
 
-        if (mediaType != "anime") {
-            fetchFromAniList(title)?.let { return@withContext it }
+            if (mediaType != "anime") {
+                fetchFromAniList(title)?.let { return@withContext it }
+            }
+
+            fetchFromWikipediaSummary(title)?.let { return@withContext it }
         }
-
-        fetchFromWikipediaSummary(title)?.let { return@withContext it }
 
         null
     }
@@ -432,6 +462,40 @@ class PosterEnrichmentService {
         return map
     }
 
+    private fun fetchImdbById(imdbId: String, fallbackTitle: String): EnrichedArtwork? {
+        val suggestionArt = try {
+            val url = "https://v3.sg.media-imdb.com/suggestion/t/$imdbId.json"
+            client.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+                if (!resp.isSuccessful) null
+                else {
+                    val json = JSONObject(resp.body?.string().orEmpty())
+                    parseImdbSuggestionJson(json, fallbackTitle = fallbackTitle.ifBlank { imdbId }, wantSeries = false, year = null, exactImdbId = imdbId)
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+        val jsonLdArt = fetchImdbTitleJsonLd(imdbId, fallbackTitle.ifBlank { suggestionArt?.canonicalTitle ?: imdbId })
+
+        if (suggestionArt == null && jsonLdArt == null) return null
+        return EnrichedArtwork(
+            canonicalTitle = jsonLdArt?.canonicalTitle?.takeIf { it.isNotBlank() }
+                ?: suggestionArt?.canonicalTitle
+                ?: fallbackTitle,
+            posterUrl = jsonLdArt?.posterUrl ?: suggestionArt?.posterUrl,
+            backdropUrl = jsonLdArt?.backdropUrl ?: suggestionArt?.backdropUrl ?: jsonLdArt?.posterUrl ?: suggestionArt?.posterUrl,
+            overview = jsonLdArt?.overview ?: suggestionArt?.overview,
+            genres = jsonLdArt?.genres ?: suggestionArt?.genres,
+            year = jsonLdArt?.year ?: suggestionArt?.year,
+            rating = jsonLdArt?.rating ?: suggestionArt?.rating,
+            country = jsonLdArt?.country ?: suggestionArt?.country,
+            releaseDate = jsonLdArt?.releaseDate ?: suggestionArt?.releaseDate,
+            certification = jsonLdArt?.certification ?: suggestionArt?.certification,
+            providerId = "imdb:$imdbId"
+        )
+    }
+
     private fun fetchFromImdbSuggestion(
         title: String,
         wantSeries: Boolean,
@@ -444,44 +508,139 @@ class PosterEnrichmentService {
             val encoded = URLEncoder.encode(clean.lowercase(Locale.ROOT), "UTF-8").replace("+", "%20")
             val url = "https://v3.sg.media-imdb.com/suggestion/$firstChar/$encoded.json"
             val request = Request.Builder().url(url).get().build()
-            client.newCall(request).execute().use { resp ->
+            val suggestion = client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) return null
                 val json = JSONObject(resp.body?.string().orEmpty())
                 parseImdbSuggestionJson(json, fallbackTitle = clean, wantSeries = wantSeries, year = year)
+            } ?: return null
+
+            val imdbId = suggestion.providerId?.removePrefix("imdb:")
+            if (!imdbId.isNullOrBlank()) {
+                val jsonLd = fetchImdbTitleJsonLd(imdbId, suggestion.canonicalTitle)
+                if (jsonLd != null) {
+                    return suggestion.copy(
+                        canonicalTitle = jsonLd.canonicalTitle.ifBlank { suggestion.canonicalTitle },
+                        posterUrl = suggestion.posterUrl ?: jsonLd.posterUrl,
+                        backdropUrl = suggestion.backdropUrl ?: jsonLd.posterUrl,
+                        overview = jsonLd.overview ?: suggestion.overview,
+                        genres = jsonLd.genres ?: suggestion.genres,
+                        rating = jsonLd.rating ?: suggestion.rating,
+                        releaseDate = jsonLd.releaseDate ?: suggestion.releaseDate,
+                        certification = jsonLd.certification ?: suggestion.certification,
+                        year = jsonLd.year ?: suggestion.year
+                    )
+                }
             }
+            suggestion
         } catch (e: Exception) {
             Log.w(TAG, "IMDb suggestion lookup failed for $title", e)
             null
         }
     }
 
+    private fun fetchImdbTitleJsonLd(imdbId: String, fallbackTitle: String): EnrichedArtwork? {
+        return try {
+            val request = Request.Builder()
+                .url("https://www.imdb.com/title/$imdbId/")
+                .header("Accept", "text/html,application/xhtml+xml")
+                .header("Accept-Language", "en-US,en;q=0.9")
+                .get()
+                .build()
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val html = resp.body?.string().orEmpty()
+                val match = JSON_LD_REGEX.find(html) ?: return null
+                val ldJson = JSONObject(match.groupValues[1].trim())
+                parseImdbJsonLdObject(ldJson, imdbId, fallbackTitle)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    internal fun parseImdbJsonLdObject(
+        ldJson: JSONObject,
+        imdbId: String,
+        fallbackTitle: String
+    ): EnrichedArtwork? {
+        val rawTitle = ldJson.optString("name").takeIf { it.isNotBlank() } ?: fallbackTitle
+        val rawImage = ldJson.optString("image").takeIf { it.isNotBlank() }
+        val hiResPoster = rawImage?.let { upgradeImdbImageResolution(it) }
+
+        val aggRating = ldJson.optJSONObject("aggregateRating")
+        val rating = aggRating?.optDouble("ratingValue")?.takeIf { !it.isNaN() && it > 0.0 }
+        val contentRating = ldJson.optString("contentRating").takeIf { it.isNotBlank() }
+        val datePub = ldJson.optString("datePublished").takeIf { it.isNotBlank() }
+        val year = datePub?.take(4)?.toIntOrNull()
+        val description = ldJson.optString("description").takeIf { it.isNotBlank() }
+
+        val genreRaw = ldJson.opt("genre")
+        val genres = when (genreRaw) {
+            is JSONArray -> (0 until minOf(3, genreRaw.length()))
+                .mapNotNull { genreRaw.optString(it).takeIf { g -> g.isNotBlank() } }
+                .joinToString(",")
+                .takeIf { it.isNotBlank() }
+            is String -> genreRaw.takeIf { it.isNotBlank() }
+            else -> null
+        }
+
+        return EnrichedArtwork(
+            canonicalTitle = rawTitle,
+            posterUrl = hiResPoster,
+            backdropUrl = hiResPoster,
+            overview = description,
+            genres = genres,
+            year = year,
+            rating = rating,
+            releaseDate = formatIsoDate(datePub),
+            certification = contentRating,
+            providerId = "imdb:$imdbId"
+        )
+    }
+
     internal fun parseImdbSuggestionJson(
         json: JSONObject,
         fallbackTitle: String,
         wantSeries: Boolean,
-        year: Int?
+        year: Int?,
+        exactImdbId: String? = null
     ): EnrichedArtwork? {
         val list = json.optJSONArray("d") ?: return null
         if (list.length() == 0) return null
 
         var best: JSONObject? = null
-        var bestScore = Int.MIN_VALUE
+        var bestScore = Double.NEGATIVE_INFINITY
 
         for (i in 0 until list.length()) {
             val candidate = list.optJSONObject(i) ?: continue
+            val candId = candidate.optString("id")
+            if (exactImdbId != null && candId.equals(exactImdbId, ignoreCase = true)) {
+                best = candidate
+                break
+            }
             val imgUrl = candidate.optJSONObject("i")?.optString("imageUrl")
             if (imgUrl.isNullOrBlank()) continue
             val qid = candidate.optString("qid").lowercase(Locale.ROOT)
             val isSeries = qid.contains("tv") || qid.contains("series") || qid.contains("mini")
             val isMovie = qid == "movie" || qid == "tvmovie" || qid == "video"
 
-            var score = 10 - i
-            if (wantSeries && isSeries) score += 20
-            if (!wantSeries && isMovie) score += 20
-            val candYear = candidate.optInt("y", 0)
-            if (year != null && candYear == year) score += 15
             val candTitle = candidate.optString("l")
-            if (candTitle.equals(fallbackTitle, ignoreCase = true)) score += 18
+            val candYear = candidate.optInt("y", 0).takeIf { it in 1900..2099 }
+            val candType = when {
+                isSeries -> "show"
+                isMovie -> "movie"
+                else -> null
+            }
+
+            var score = MediaRecognitionAlgorithm.computeHybridSimilarity(
+                query = fallbackTitle,
+                candidateTitle = candTitle,
+                queryYear = year,
+                candidateYear = candYear,
+                queryMediaType = if (wantSeries) "show" else "movie",
+                candidateMediaType = candType
+            ) * 100.0
+            score += (10 - i) * 0.5
 
             if (score > bestScore) {
                 bestScore = score
@@ -490,8 +649,8 @@ class PosterEnrichmentService {
         }
 
         val chosen = best ?: return null
-        val rawImageUrl = chosen.optJSONObject("i")?.optString("imageUrl")?.takeIf { it.isNotBlank() } ?: return null
-        val hiResPoster = upgradeImdbImageResolution(rawImageUrl)
+        val rawImageUrl = chosen.optJSONObject("i")?.optString("imageUrl")?.takeIf { it.isNotBlank() }
+        val hiResPoster = rawImageUrl?.let { upgradeImdbImageResolution(it) }
         val candYear = chosen.optInt("y", 0).takeIf { it in 1900..2099 } ?: year
         val imdbId = chosen.optString("id").takeIf { it.isNotBlank() }
 
