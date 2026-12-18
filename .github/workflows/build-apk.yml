@@ -58,18 +58,25 @@ jobs:
           if-no-files-found: error
 
       - name: Build Signed Release APK (if secrets configured)
-        if: ${{ secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+        id: release_build
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > my-upload-key.jks
+          if [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            if [ -n "$KEYSTORE_BASE64" ]; then
+              echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            fi
+            ./gradlew :app:assembleRelease --no-daemon
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping release APK (signing secrets not configured)."
+            echo "built=false" >> "$GITHUB_OUTPUT"
           fi
-          ./gradlew :app:assembleRelease --no-daemon
 
       - name: Upload FoxPlayer Release APK
-        if: ${{ secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+        if: steps.release_build.outputs.built == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: FoxPlayer-release-apk
