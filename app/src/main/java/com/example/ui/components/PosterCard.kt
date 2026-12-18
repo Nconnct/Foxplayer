@@ -1,0 +1,331 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil.compose.SubcomposeAsyncImage
+import com.example.ui.theme.BorderHairline
+import com.example.ui.theme.FoxAmber
+import com.example.ui.theme.NetflixCrimson
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.ObsidianElevated
+import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.TextSecondary
+import kotlin.math.abs
+
+@Composable
+fun PosterCard(
+    title: String,
+    posterUrl: String?,
+    subtitle: String? = null,
+    qualityTag: String? = null,
+    versionCount: Int = 1,
+    showVersionPill: Boolean = true,
+    isAiRecognized: Boolean = false,
+    cardWidth: Dp = 128.dp,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .width(cardWidth)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f),
+            shape = RoundedCornerShape(8.dp),
+            color = ObsidianElevated,
+            border = BorderStroke(0.6.dp, BorderHairline),
+            tonalElevation = 4.dp
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (!posterUrl.isNullOrBlank()) {
+                    SubcomposeAsyncImage(
+                        model = posterUrl,
+                        contentDescription = "$title poster",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        loading = {
+                            GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle)
+                        },
+                        error = {
+                            GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle)
+                        }
+                    )
+                } else {
+                    GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle)
+                }
+
+                // Bottom vignette
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, ObsidianBg.copy(alpha = 0.88f))
+                            )
+                        )
+                )
+
+                // Top-left quality + AI badge
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (!qualityTag.isNullOrBlank()) {
+                        QualityBadgePill(
+                            label = qualityTag,
+                            accentColor = if (qualityTag == "4K" || qualityTag == "HDR" || qualityTag == "DV") {
+                                FoxAmber
+                            } else {
+                                Color.White
+                            }
+                        )
+                    }
+                    if (isAiRecognized) {
+                        AiMatchPill()
+                    }
+                }
+
+                // Top-right Clean Version Pill (2v)
+                if (showVersionPill && versionCount > 1) {
+                    VersionCountPill(
+                        count = versionCount,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                    )
+                }
+
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp)
+        )
+    }
+}
+
+@Composable
+fun ContinueWatchingCard(
+    title: String,
+    subtitle: String?,
+    posterUrl: String?,
+    progressFraction: Float,
+    remainingText: String,
+    testTag: String,
+    onPlayClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .width(196.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onPlayClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(10.dp),
+        color = ObsidianSurface,
+        border = BorderStroke(0.8.dp, BorderHairline)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .background(ObsidianElevated)
+            ) {
+                if (!posterUrl.isNullOrBlank()) {
+                    SubcomposeAsyncImage(
+                        model = posterUrl,
+                        contentDescription = "$title thumbnail",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        loading = { GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle) },
+                        error = { GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle) }
+                    )
+                } else {
+                    GeneratedCinemaPosterPlaceholder(title = title, subtitle = subtitle)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, ObsidianBg.copy(alpha = 0.78f))
+                            )
+                        )
+                )
+
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(44.dp),
+                    shape = CircleShape,
+                    color = Color(0xCC0B0B0F),
+                    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.85f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "Resume $title",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = remainingText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { progressFraction.coerceIn(0.02f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp),
+                color = NetflixCrimson,
+                trackColor = Color(0xFF2D2D3A)
+            )
+
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GeneratedCinemaPosterPlaceholder(
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val paletteIndex = abs(title.hashCode()) % 4
+    val gradientColors = when (paletteIndex) {
+        0 -> listOf(Color(0xFF3A0911), Color(0xFF150B14), Color(0xFF0B0B0F))
+        1 -> listOf(Color(0xFF2C1709), Color(0xFF190E12), Color(0xFF0B0B0F))
+        2 -> listOf(Color(0xFF112031), Color(0xFF10101A), Color(0xFF0B0B0F))
+        else -> listOf(Color(0xFF22132A), Color(0xFF130E18), Color(0xFF0B0B0F))
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Brush.linearGradient(gradientColors))
+            .padding(12.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Movie,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.08f),
+            modifier = Modifier
+                .size(64.dp)
+                .align(Alignment.Center)
+        )
+        Column(
+            modifier = Modifier.align(Alignment.CenterStart),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = title.uppercase(),
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontSize = MaterialTheme.typography.titleLarge.fontSize * 1.15f,
+                    lineHeight = MaterialTheme.typography.titleLarge.lineHeight
+                ),
+                color = Color.White.copy(alpha = 0.92f),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FoxAmber,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}

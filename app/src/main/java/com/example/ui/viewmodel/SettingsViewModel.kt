@@ -1,0 +1,89 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.AppContainer
+import com.example.data.local.DuplicateDisplayMode
+import com.example.data.local.ScanFolderEntity
+import com.example.data.local.SubtitleColorChoice
+import com.example.data.local.SubtitleFontChoice
+import com.example.data.local.UserSettings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+    private val container = AppContainer.get(application)
+    private val repo = container.libraryRepository
+    private val settingsStore = container.settingsDataStore
+
+    val settings: StateFlow<UserSettings> = settingsStore.settingsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = UserSettings()
+    )
+
+    val folders: StateFlow<List<ScanFolderEntity>> = repo.scanFolders.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    fun setDuplicateMode(mode: DuplicateDisplayMode) {
+        viewModelScope.launch { settingsStore.setDuplicateMode(mode) }
+    }
+
+    fun saveTmdbApiKey(key: String) {
+        viewModelScope.launch {
+            settingsStore.setTmdbApiKey(key)
+            _statusMessage.value = if (key.isBlank()) {
+                "TMDB key cleared (using keyless TVmaze / AniList / iTunes)"
+            } else {
+                "TMDB API key saved locally"
+            }
+        }
+    }
+
+    fun setAiRecognitionEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setAiRecognitionEnabled(enabled) }
+    }
+
+    fun setSubtitleFont(font: SubtitleFontChoice) {
+        viewModelScope.launch { settingsStore.setSubtitleFont(font) }
+    }
+
+    fun setSubtitleSize(sizeSp: Float) {
+        viewModelScope.launch { settingsStore.setSubtitleSize(sizeSp) }
+    }
+
+    fun setSubtitleColor(color: SubtitleColorChoice) {
+        viewModelScope.launch { settingsStore.setSubtitleColor(color) }
+    }
+
+    fun setSubtitleBackdropAlpha(alpha: Float) {
+        viewModelScope.launch { settingsStore.setSubtitleBackdropAlpha(alpha) }
+    }
+
+    fun refreshAllPosters() {
+        viewModelScope.launch {
+            _statusMessage.value = "Refreshing posters…"
+            val count = repo.refreshAllPosters(settings.value.tmdbApiKey)
+            _statusMessage.value = "Updated $count posters"
+        }
+    }
+
+    fun removeFolder(uriString: String) {
+        viewModelScope.launch { repo.removeFolder(uriString) }
+    }
+
+    fun clearStatus() {
+        _statusMessage.value = null
+    }
+}

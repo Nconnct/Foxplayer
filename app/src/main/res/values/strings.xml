@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">FoxPlayer</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_cleanup">Cleanup</string>
+    <string name="nav_settings">Settings</string>
+    <string name="action_add_folder">Add Video Folder</string>
+    <string name="action_pick_videos">Pick Video Files</string>
+    <string name="action_rescan">Rescan Library</string>
+    <string name="action_play">Play</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_ai_identify">AI Identify</string>
+    <string name="section_continue_watching">Continue Watching</string>
+    <string name="section_series">Web Series &amp; Anime</string>
+    <string name="section_movies">Movies</string>
+    <string name="section_unsorted">Unsorted / Needs Review</string>
+    <string name="empty_library_title">Your Offline Cinema Awaits</string>
+    <string name="empty_library_subtitle">Add a folder or pick local movies, web series, or anime. FoxPlayer cleans messy filenames, hides duplicates, and identifies titles with AI.</string>
+</resources>

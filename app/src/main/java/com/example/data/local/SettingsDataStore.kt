@@ -1,0 +1,113 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "foxplayer_settings")
+
+enum class DuplicateDisplayMode(val label: String, val description: String) {
+    CLEAN_PILL("Clean Version Pill (2v)", "Collapse duplicates into one poster with a compact version pill"),
+    STRICT_HIDE("Strict Silent Hide", "Show only the highest-scored primary file seamlessly"),
+    SHOW_ALL("Show All Variants", "Display every file variant without hiding lower-scored copies")
+}
+
+enum class SubtitleFontChoice(val label: String) {
+    PLUS_JAKARTA("Plus Jakarta Sans"),
+    ROBOTO_SLAB("Roboto Slab"),
+    OSWALD("Oswald Condensed"),
+    JETBRAINS_MONO("JetBrains Mono"),
+    LORA("Lora Serif")
+}
+
+enum class SubtitleColorChoice(val label: String, val colorHex: Long) {
+    WHITE("Pure White", 0xFFFFFFFF),
+    YELLOW("Cinema Yellow", 0xFFFFD54F),
+    CYAN("Ice Cyan", 0xFF80DEEA),
+    AMBER("Fox Amber", 0xFFFF8A50)
+}
+
+data class UserSettings(
+    val duplicateMode: DuplicateDisplayMode = DuplicateDisplayMode.CLEAN_PILL,
+    val tmdbApiKey: String = "",
+    val aiRecognitionEnabled: Boolean = true,
+    val subtitleFont: SubtitleFontChoice = SubtitleFontChoice.PLUS_JAKARTA,
+    val subtitleSizeSp: Float = 20f,
+    val subtitleColor: SubtitleColorChoice = SubtitleColorChoice.WHITE,
+    val subtitleBackdropAlpha: Float = 0.65f,
+    val defaultPlaybackSpeed: Float = 1.0f
+)
+
+class SettingsDataStore(private val context: Context) {
+
+    private object Keys {
+        val DUPLICATE_MODE = stringPreferencesKey("duplicate_mode")
+        val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
+        val AI_RECOGNITION_ENABLED = booleanPreferencesKey("ai_recognition_enabled")
+        val SUBTITLE_FONT = stringPreferencesKey("subtitle_font")
+        val SUBTITLE_SIZE_SP = floatPreferencesKey("subtitle_size_sp")
+        val SUBTITLE_COLOR = stringPreferencesKey("subtitle_color")
+        val SUBTITLE_BG_ALPHA = floatPreferencesKey("subtitle_bg_alpha")
+        val DEFAULT_SPEED = floatPreferencesKey("default_speed")
+        val SHOW_UNSORTED_EXPANDED = booleanPreferencesKey("show_unsorted_expanded")
+    }
+
+    val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
+        UserSettings(
+            duplicateMode = prefs[Keys.DUPLICATE_MODE]
+                ?.let { runCatching { DuplicateDisplayMode.valueOf(it) }.getOrNull() }
+                ?: DuplicateDisplayMode.CLEAN_PILL,
+            tmdbApiKey = prefs[Keys.TMDB_API_KEY] ?: "",
+            aiRecognitionEnabled = prefs[Keys.AI_RECOGNITION_ENABLED] ?: true,
+            subtitleFont = prefs[Keys.SUBTITLE_FONT]
+                ?.let { runCatching { SubtitleFontChoice.valueOf(it) }.getOrNull() }
+                ?: SubtitleFontChoice.PLUS_JAKARTA,
+            subtitleSizeSp = prefs[Keys.SUBTITLE_SIZE_SP] ?: 20f,
+            subtitleColor = prefs[Keys.SUBTITLE_COLOR]
+                ?.let { runCatching { SubtitleColorChoice.valueOf(it) }.getOrNull() }
+                ?: SubtitleColorChoice.WHITE,
+            subtitleBackdropAlpha = prefs[Keys.SUBTITLE_BG_ALPHA] ?: 0.65f,
+            defaultPlaybackSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f
+        )
+    }
+
+    suspend fun setDuplicateMode(mode: DuplicateDisplayMode) {
+        context.dataStore.edit { it[Keys.DUPLICATE_MODE] = mode.name }
+    }
+
+    suspend fun setTmdbApiKey(apiKey: String) {
+        context.dataStore.edit { it[Keys.TMDB_API_KEY] = apiKey.trim() }
+    }
+
+    suspend fun setAiRecognitionEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AI_RECOGNITION_ENABLED] = enabled }
+    }
+
+    suspend fun setSubtitleFont(font: SubtitleFontChoice) {
+        context.dataStore.edit { it[Keys.SUBTITLE_FONT] = font.name }
+    }
+
+    suspend fun setSubtitleSize(sizeSp: Float) {
+        context.dataStore.edit { it[Keys.SUBTITLE_SIZE_SP] = sizeSp.coerceIn(14f, 34f) }
+    }
+
+    suspend fun setSubtitleColor(color: SubtitleColorChoice) {
+        context.dataStore.edit { it[Keys.SUBTITLE_COLOR] = color.name }
+    }
+
+    suspend fun setSubtitleBackdropAlpha(alpha: Float) {
+        context.dataStore.edit { it[Keys.SUBTITLE_BG_ALPHA] = alpha.coerceIn(0f, 0.95f) }
+    }
+
+    suspend fun setDefaultSpeed(speed: Float) {
+        context.dataStore.edit { it[Keys.DEFAULT_SPEED] = speed.coerceIn(0.5f, 2.0f) }
+    }
+}

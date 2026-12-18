@@ -1,0 +1,59 @@
+package com.example
+
+import android.content.Context
+import androidx.room.Room
+import com.example.ai.AiRecognitionRepository
+import com.example.data.local.FoxDatabase
+import com.example.data.local.SettingsDataStore
+import com.example.data.remote.PosterEnrichmentService
+import com.example.data.repository.LibraryRepository
+import com.example.data.scanner.SafMediaScanner
+
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    val database: FoxDatabase by lazy {
+        Room.databaseBuilder(
+            appContext,
+            FoxDatabase::class.java,
+            "foxplayer.db"
+        ).fallbackToDestructiveMigration(dropAllTables = true).build()
+    }
+
+    val settingsDataStore: SettingsDataStore by lazy {
+        SettingsDataStore(appContext)
+    }
+
+    val scanner: SafMediaScanner by lazy {
+        SafMediaScanner(appContext)
+    }
+
+    val aiRepository: AiRecognitionRepository by lazy {
+        AiRecognitionRepository()
+    }
+
+    val posterService: PosterEnrichmentService by lazy {
+        PosterEnrichmentService()
+    }
+
+    val libraryRepository: LibraryRepository by lazy {
+        LibraryRepository(
+            db = database,
+            scanner = scanner,
+            aiRepo = aiRepository,
+            posterService = posterService,
+            settingsDataStore = settingsDataStore
+        )
+    }
+
+    companion object {
+        @Volatile
+        private var instance: AppContainer? = null
+
+        fun get(context: Context): AppContainer {
+            return instance ?: synchronized(this) {
+                instance ?: AppContainer(context).also { instance = it }
+            }
+        }
+    }
+}

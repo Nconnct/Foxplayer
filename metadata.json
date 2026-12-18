@@ -1,0 +1,6 @@
+{
+  "name": "FoxPlayer",
+  "description": "Netflix-style offline video player with AI movie and web-series recognition, smart filename parsing, and deduplication.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

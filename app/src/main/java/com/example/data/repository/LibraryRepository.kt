@@ -1,0 +1,722 @@
+package com.example.data.repository
+
+import android.net.Uri
+import android.util.Log
+import com.example.ai.AiMediaIdentification
+import com.example.ai.AiRecognitionRepository
+import com.example.data.local.FoxDatabase
+import com.example.data.local.MatchCacheEntity
+import com.example.data.local.MediaFileEntity
+import com.example.data.local.MediaItemEntity
+import com.example.data.local.MediaItemWithFiles
+import com.example.data.local.ScanFolderEntity
+import com.example.data.local.SeriesEntity
+import com.example.data.local.SeriesWithItems
+import com.example.data.local.SettingsDataStore
+import com.example.data.local.UserOverrideEntity
+import com.example.data.remote.EnrichedArtwork
+import com.example.data.remote.PosterEnrichmentService
+import com.example.data.scanner.SafMediaScanner
+import com.example.data.scanner.ScannedVideoFile
+import com.example.domain.parser.Deduplicator
+import com.example.domain.parser.FuzzySeriesMatcher
+import com.example.domain.parser.MediaParser
+import com.example.domain.parser.ParseStatus
+import com.example.domain.parser.ParsedMediaType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+
+private const val TAG = "LibraryRepository"
+
+data class ScanProgress(
+    val stageLabel: String,
+    val processedCount: Int,
+    val totalCount: Int,
+    val aiWarning: String? = null
+)
+
+class LibraryRepository(
+    private val db: FoxDatabase,
+    private val scanner: SafMediaScanner,
+    private val aiRepo: AiRecognitionRepository,
+    private val posterService: PosterEnrichmentService,
+    private val settingsDataStore: SettingsDataStore
+) {
+    private val seriesDao = db.seriesDao()
+    private val itemDao = db.mediaItemDao()
+    private val fileDao = db.mediaFileDao()
+    private val overrideDao = db.userOverrideDao()
+    private val matchCacheDao = db.matchCacheDao()
+    private val folderDao = db.scanFolderDao()
+
+    val seriesList: Flow<List<SeriesWithItems>> = seriesDao.observeAllSeriesWithEpisodes()
+    val movies: Flow<List<MediaItemWithFiles>> = itemDao.observeMovies()
+    val allSortedMedia: Flow<List<MediaItemWithFiles>> = itemDao.observeAllSortedMedia()
+    val continueWatching: Flow<List<MediaItemWithFiles>> = itemDao.observeContinueWatching()
+    val unsortedItems: Flow<List<MediaItemWithFiles>> = itemDao.observeUnsortedMedia()
+    val duplicateItems: Flow<List<MediaItemWithFiles>> = itemDao.observeDuplicateItems()
+    val scanFolders: Flow<List<ScanFolderEntity>> = folderDao.observeFolders()
+
+    fun observeSeries(seriesId: Long): Flow<SeriesWithItems?> = seriesDao.observeSeriesWithEpisodes(seriesId)
+    fun observeItem(itemId: Long): Flow<MediaItemWithFiles?> = itemDao.observeItemWithFiles(itemId)
+    suspend fun getItem(itemId: Long): MediaItemWithFiles? = itemDao.getItemWithFiles(itemId)
+
+    suspend fun scanAndImportFolder(
+        treeUri: Uri,
+        onProgress: (ScanProgress) -> Unit
+    ): ScanProgress = withContext(Dispatchers.IO) {
+        onProgress(ScanProgress("Scanning folder files…", 0, 0))
+        val (folderName, scanned) = scanner.scanFolderTree(treeUri)
+        folderDao.upsertFolder(
+            ScanFolderEntity(
+                uriString = treeUri.toString(),
+                displayName = folderName,
+                lastScannedAt = System.currentTimeMillis(),
+                fileCount = scanned.size
+            )
+        )
+        ingestScannedFiles(scanned, onProgress)
+    }
+
+    suspend fun importPickedFiles(
+        uris: List<Uri>,
+        onProgress: (ScanProgress) -> Unit
+    ): ScanProgress = withContext(Dispatchers.IO) {
+        onProgress(ScanProgress("Reading selected videos…", 0, uris.size))
+        val scanned = scanner.scanPickedFiles(uris)
+        ingestScannedFiles(scanned, onProgress)
+    }
+
+    suspend fun rescanAllFolders(onProgress: (ScanProgress) -> Unit): ScanProgress = withContext(Dispatchers.IO) {
+        val folders = folderDao.getAllFolders()
+        if (folders.isEmpty()) {
+            return@withContext ScanProgress("No folders added yet", 0, 0)
+        }
+        val allScanned = mutableListOf<ScannedVideoFile>()
+        folders.forEachIndexed { idx, folder ->
+            onProgress(ScanProgress("Scanning ${folder.displayName}…", idx, folders.size))
+            val (_, files) = scanner.scanFolderTree(Uri.parse(folder.uriString))
+            folderDao.upsertFolder(folder.copy(lastScannedAt = System.currentTimeMillis(), fileCount = files.size))
+            allScanned.addAll(files)
+        }
+        ingestScannedFiles(allScanned, onProgress)
+    }
+
+    private suspend fun ingestScannedFiles(
+        scanned: List<ScannedVideoFile>,
+        onProgress: (ScanProgress) -> Unit
+    ): ScanProgress {
+        if (scanned.isEmpty()) {
+            return ScanProgress("No video files found", 0, 0)
+        }
+
+        val settings = settingsDataStore.settingsFlow.first()
+        var latestAiWarning: String? = null
+
+        onProgress(ScanProgress("Parsing filenames & filtering samples…", 0, scanned.size))
+        val parsed = scanned.map {
+            MediaParser.parseMediaPath(it.uriString, it.displayPath, it.fileSizeBytes, it.partialHash)
+        }
+
+        val validParsed = parsed.filter { it.status == ParseStatus.PARSED }
+        val unsortedParsed = parsed.filter { it.status == ParseStatus.UNSORTED }
+
+        // Save Unsorted clips safely to Needs Review shelf
+        for (u in unsortedParsed) {
+            val key = "unsorted:${u.partialHash.ifBlank { u.uriString.hashCode().toString() }}"
+            val existingItem = itemDao.getByCanonicalKey(key)
+            val itemId = existingItem?.id ?: itemDao.insertMediaItem(
+                MediaItemEntity(
+                    mediaType = "movie",
+                    canonicalKey = key,
+                    displayTitle = u.fileName.substringBeforeLast('.'),
+                    isUnsorted = true
+                )
+            )
+            upsertFileVariant(itemId, u, isPrimary = true, isHidden = false, confidence = 0.0)
+        }
+
+        onProgress(ScanProgress("Clustering series & deduplicating…", 0, validParsed.size))
+        val knownSeries = seriesDao.getAllCanonicalTitles()
+        val clusters = FuzzySeriesMatcher.clusterSeriesFiles(validParsed, knownSeries)
+        val overrides = overrideDao.getAllOverrides().associate { it.canonicalKey to it.forcedPrimaryPath }
+        val logicalGroups = Deduplicator.deduplicate(validParsed, clusters, overrides)
+
+        // Cluster-First, Lookup-Once cache per series slug and per movie key
+        val seriesLookupResults = mutableMapOf<String, Long?>()
+        val totalGroups = logicalGroups.size
+
+        logicalGroups.forEachIndexed { idx, group ->
+            val repVariant = group.variants.first().parsed
+            onProgress(
+                ScanProgress(
+                    stageLabel = "Recognizing ${group.canonicalSeriesTitle ?: group.displayTitle}…",
+                    processedCount = idx + 1,
+                    totalCount = totalGroups,
+                    aiWarning = latestAiWarning
+                )
+            )
+
+            var resolvedSeriesId: Long? = null
+            var resolvedDisplayTitle = group.displayTitle
+            var resolvedMediaType = if (group.mediaType == ParsedMediaType.SHOW) "show" else "movie"
+            var resolvedYear = group.year
+            var resolvedPoster: String? = null
+            var resolvedBackdrop: String? = null
+            var resolvedOverview: String? = null
+            var resolvedGenres: String? = null
+            var resolvedRating: Double? = null
+            var resolvedEpisodeTitle: String? = null
+            var resolvedProviderId: String? = null
+            var aiRecognized = false
+
+            if (group.mediaType == ParsedMediaType.SHOW && group.seriesSlug != null) {
+                val slug = group.seriesSlug
+                if (seriesLookupResults.containsKey(slug)) {
+                    resolvedSeriesId = seriesLookupResults[slug]
+                    resolvedSeriesId?.let { sid ->
+                        seriesDao.getById(sid)?.let { s ->
+                            resolvedPoster = s.posterUrl
+                            resolvedBackdrop = s.backdropUrl
+                            resolvedOverview = s.overview
+                            resolvedGenres = s.genres
+                            resolvedRating = s.rating
+                            resolvedYear = s.year ?: resolvedYear
+                            resolvedProviderId = s.providerId
+                            val sePart = group.displayTitle.substringAfter(" • ", "")
+                            if (sePart.isNotBlank()) {
+                                resolvedDisplayTitle = "${s.canonicalTitle} • $sePart"
+                            }
+                        }
+                    }
+                } else {
+                    val existingSeries = seriesDao.getBySlug(slug)
+                    if (existingSeries != null && !existingSeries.posterUrl.isNullOrBlank()) {
+                        resolvedSeriesId = existingSeries.id
+                        seriesLookupResults[slug] = existingSeries.id
+                        resolvedPoster = existingSeries.posterUrl
+                        resolvedBackdrop = existingSeries.backdropUrl
+                        resolvedOverview = existingSeries.overview
+                        resolvedGenres = existingSeries.genres
+                        resolvedRating = existingSeries.rating
+                        resolvedYear = existingSeries.year ?: resolvedYear
+                        resolvedProviderId = existingSeries.providerId
+                    } else {
+                        val seriesQuery = group.canonicalSeriesTitle ?: repVariant.rawTitle
+                        val matchInfo = resolveTitleAndPoster(
+                            queryTitle = seriesQuery,
+                            fileName = repVariant.fileName,
+                            displayPath = repVariant.displayPath,
+                            mediaTypeHint = "show",
+                            seasonHint = group.season,
+                            episodeHint = group.episodeStart,
+                            yearHint = group.year,
+                            aiEnabled = settings.aiRecognitionEnabled,
+                            tmdbApiKey = settings.tmdbApiKey
+                        )
+                        if (matchInfo.aiError != null) latestAiWarning = matchInfo.aiError
+                        aiRecognized = matchInfo.aiRecognized
+                        val finalSlug = MediaParser.toSlug(matchInfo.canonicalTitle)
+                        val existingByAiSlug = seriesDao.getBySlug(finalSlug)
+                        val seriesId = existingByAiSlug?.id ?: seriesDao.insertSeries(
+                            SeriesEntity(
+                                slug = finalSlug,
+                                canonicalTitle = matchInfo.canonicalTitle,
+                                mediaType = matchInfo.mediaType,
+                                posterUrl = matchInfo.posterUrl,
+                                backdropUrl = matchInfo.backdropUrl,
+                                overview = matchInfo.overview,
+                                genres = matchInfo.genres,
+                                year = matchInfo.year ?: group.year,
+                                rating = matchInfo.rating,
+                                providerId = matchInfo.providerId
+                            )
+                        )
+                        if (existingByAiSlug != null && existingByAiSlug.posterUrl.isNullOrBlank() && matchInfo.posterUrl != null) {
+                            seriesDao.updateSeries(
+                                existingByAiSlug.copy(
+                                    posterUrl = matchInfo.posterUrl,
+                                    backdropUrl = matchInfo.backdropUrl ?: existingByAiSlug.backdropUrl,
+                                    overview = matchInfo.overview ?: existingByAiSlug.overview,
+                                    genres = matchInfo.genres ?: existingByAiSlug.genres,
+                                    rating = matchInfo.rating ?: existingByAiSlug.rating,
+                                    providerId = matchInfo.providerId ?: existingByAiSlug.providerId
+                                )
+                            )
+                        }
+                        seriesLookupResults[slug] = seriesId
+                        resolvedSeriesId = seriesId
+                        resolvedPoster = matchInfo.posterUrl
+                        resolvedBackdrop = matchInfo.backdropUrl
+                        resolvedOverview = matchInfo.overview
+                        resolvedGenres = matchInfo.genres
+                        resolvedRating = matchInfo.rating
+                        resolvedYear = matchInfo.year ?: group.year
+                        resolvedEpisodeTitle = matchInfo.episodeTitle
+                        resolvedProviderId = matchInfo.providerId
+                        val sePart = group.displayTitle.substringAfter(" • ", "")
+                        if (sePart.isNotBlank()) {
+                            resolvedDisplayTitle = "${matchInfo.canonicalTitle} • $sePart"
+                        }
+                    }
+                }
+            } else {
+                // Movie recognition + poster lookup (check existing item / match cache first)
+                val existingItem = itemDao.getByCanonicalKey(group.canonicalKey)
+                if (existingItem != null && !existingItem.posterUrl.isNullOrBlank()) {
+                    resolvedDisplayTitle = existingItem.displayTitle
+                    resolvedPoster = existingItem.posterUrl
+                    resolvedBackdrop = existingItem.backdropUrl
+                    resolvedOverview = existingItem.overview
+                    resolvedGenres = existingItem.genres
+                    resolvedRating = existingItem.rating
+                    resolvedYear = existingItem.year
+                    resolvedProviderId = existingItem.providerId
+                    aiRecognized = existingItem.aiRecognized
+                } else {
+                    val matchInfo = resolveTitleAndPoster(
+                        queryTitle = repVariant.rawTitle,
+                        fileName = repVariant.fileName,
+                        displayPath = repVariant.displayPath,
+                        mediaTypeHint = "movie",
+                        seasonHint = null,
+                        episodeHint = null,
+                        yearHint = group.year,
+                        aiEnabled = settings.aiRecognitionEnabled,
+                        tmdbApiKey = settings.tmdbApiKey
+                    )
+                    if (matchInfo.aiError != null) latestAiWarning = matchInfo.aiError
+                    aiRecognized = matchInfo.aiRecognized
+                    resolvedDisplayTitle = buildString {
+                        append(matchInfo.canonicalTitle)
+                        repVariant.partNumber?.let { append(" Part $it") }
+                        group.edition?.let { append(" ($it)") }
+                    }
+                    resolvedPoster = matchInfo.posterUrl
+                    resolvedBackdrop = matchInfo.backdropUrl
+                    resolvedOverview = matchInfo.overview
+                    resolvedGenres = matchInfo.genres
+                    resolvedRating = matchInfo.rating
+                    resolvedYear = matchInfo.year ?: group.year
+                    resolvedProviderId = matchInfo.providerId
+                }
+            }
+
+            val existingLogical = itemDao.getByCanonicalKey(group.canonicalKey)
+            val itemId = if (existingLogical != null) {
+                itemDao.updateMediaItem(
+                    existingLogical.copy(
+                        seriesId = resolvedSeriesId ?: existingLogical.seriesId,
+                        displayTitle = resolvedDisplayTitle,
+                        episodeTitle = resolvedEpisodeTitle ?: existingLogical.episodeTitle,
+                        posterUrl = resolvedPoster ?: existingLogical.posterUrl,
+                        backdropUrl = resolvedBackdrop ?: existingLogical.backdropUrl,
+                        overview = resolvedOverview ?: existingLogical.overview,
+                        genres = resolvedGenres ?: existingLogical.genres,
+                        rating = resolvedRating ?: existingLogical.rating,
+                        year = resolvedYear ?: existingLogical.year,
+                        aiRecognized = aiRecognized || existingLogical.aiRecognized,
+                        providerId = resolvedProviderId ?: existingLogical.providerId,
+                        isUnsorted = false
+                    )
+                )
+                existingLogical.id
+            } else {
+                itemDao.insertMediaItem(
+                    MediaItemEntity(
+                        mediaType = resolvedMediaType,
+                        seriesId = resolvedSeriesId,
+                        season = group.season,
+                        episodeStart = group.episodeStart,
+                        episodeEnd = group.episodeEnd,
+                        year = resolvedYear,
+                        edition = group.edition,
+                        canonicalKey = group.canonicalKey,
+                        displayTitle = resolvedDisplayTitle,
+                        episodeTitle = resolvedEpisodeTitle,
+                        posterUrl = resolvedPoster,
+                        backdropUrl = resolvedBackdrop,
+                        overview = resolvedOverview,
+                        genres = resolvedGenres,
+                        rating = resolvedRating,
+                        aiRecognized = aiRecognized,
+                        providerId = resolvedProviderId,
+                        isUnsorted = false
+                    )
+                )
+            }
+
+            // Upsert all physical variants + apply primary / hidden flags
+            group.variants.forEach { variant ->
+                upsertFileVariant(
+                    mediaItemId = itemId,
+                    parsed = variant.parsed,
+                    isPrimary = variant.isPrimary,
+                    isHidden = variant.isHidden,
+                    confidence = if (aiRecognized) 0.95 else 0.88
+                )
+            }
+        }
+
+        val finalStatus = if (latestAiWarning != null) {
+            "Imported ${scanned.size} videos (AI offline fallback used)"
+        } else {
+            "Library synced: ${scanned.size} videos organized"
+        }
+        return ScanProgress(finalStatus, totalGroups, totalGroups, latestAiWarning)
+    }
+
+    private data class ResolvedMatchInfo(
+        val canonicalTitle: String,
+        val mediaType: String,
+        val year: Int?,
+        val posterUrl: String?,
+        val backdropUrl: String?,
+        val overview: String?,
+        val genres: String?,
+        val rating: Double?,
+        val episodeTitle: String?,
+        val providerId: String?,
+        val aiRecognized: Boolean,
+        val aiError: String? = null
+    )
+
+    private suspend fun resolveTitleAndPoster(
+        queryTitle: String,
+        fileName: String,
+        displayPath: String,
+        mediaTypeHint: String,
+        seasonHint: Int?,
+        episodeHint: Int?,
+        yearHint: Int?,
+        aiEnabled: Boolean,
+        tmdbApiKey: String
+    ): ResolvedMatchInfo {
+        val normQuery = MediaParser.normalizeTitleForMatching(queryTitle)
+            .ifBlank { queryTitle.lowercase() }
+
+        // Check MatchCache first (Cluster-First, Lookup-Once)
+        matchCacheDao.getCachedMatch(normQuery)?.let { cached ->
+            if (!cached.posterUrl.isNullOrBlank()) {
+                return ResolvedMatchInfo(
+                    canonicalTitle = cached.canonicalTitle,
+                    mediaType = cached.mediaType,
+                    year = cached.year ?: yearHint,
+                    posterUrl = cached.posterUrl,
+                    backdropUrl = cached.backdropUrl,
+                    overview = cached.overview,
+                    genres = cached.genres,
+                    rating = cached.rating,
+                    episodeTitle = null,
+                    providerId = cached.providerId,
+                    aiRecognized = true
+                )
+            }
+        }
+
+        var canonicalTitle = queryTitle
+        var resolvedType = mediaTypeHint
+        var resolvedYear = yearHint
+        var genres: String? = null
+        var overview: String? = null
+        var episodeTitle: String? = null
+        var posterQuery = queryTitle
+        var aiRecognized = false
+        var aiError: String? = null
+
+        if (aiEnabled) {
+            val aiResult = aiRepo.recognizeMedia(
+                fileName = fileName,
+                displayPath = displayPath,
+                parsedTitleHint = queryTitle,
+                mediaTypeHint = mediaTypeHint,
+                seasonHint = seasonHint,
+                episodeHint = episodeHint,
+                yearHint = yearHint
+            )
+            aiResult.onSuccess { ai ->
+                if (ai.isRecognizedEntertainment && ai.canonicalTitle.isNotBlank()) {
+                    canonicalTitle = ai.canonicalTitle
+                    resolvedType = ai.mediaType
+                    resolvedYear = ai.releaseYear ?: yearHint
+                    if (ai.genres.isNotEmpty()) genres = ai.genres.joinToString(", ")
+                    if (ai.synopsis.isNotBlank()) overview = ai.synopsis
+                    episodeTitle = ai.episodeTitle
+                    posterQuery = ai.posterSearchQuery.ifBlank { ai.canonicalTitle }
+                    aiRecognized = true
+                }
+            }.onFailure { err ->
+                Log.w(TAG, "AI recognition unavailable for $queryTitle: ${err.message}")
+                aiError = err.localizedMessage ?: "AI recognition unavailable"
+            }
+        }
+
+        // Enrich with original poster from TMDB (if key present) or keyless TVmaze / AniList / iTunes
+        val artwork: EnrichedArtwork? = posterService.lookupArtwork(
+            title = posterQuery,
+            mediaType = resolvedType,
+            year = resolvedYear,
+            tmdbApiKey = tmdbApiKey
+        )
+
+        val finalTitle = artwork?.canonicalTitle?.takeIf { it.isNotBlank() } ?: canonicalTitle
+        val finalPoster = artwork?.posterUrl
+        val finalBackdrop = artwork?.backdropUrl ?: finalPoster
+        val finalOverview = artwork?.overview ?: overview
+        val finalGenres = artwork?.genres ?: genres
+        val finalYear = artwork?.year ?: resolvedYear
+        val finalRating = artwork?.rating
+        val finalProviderId = artwork?.providerId
+
+        if (finalPoster != null || aiRecognized) {
+            matchCacheDao.upsertMatch(
+                MatchCacheEntity(
+                    normalizedQuery = normQuery,
+                    canonicalTitle = finalTitle,
+                    mediaType = resolvedType,
+                    year = finalYear,
+                    posterUrl = finalPoster,
+                    backdropUrl = finalBackdrop,
+                    overview = finalOverview,
+                    genres = finalGenres,
+                    rating = finalRating,
+                    providerId = finalProviderId,
+                    confidence = if (aiRecognized) 0.94 else 0.80
+                )
+            )
+        }
+
+        return ResolvedMatchInfo(
+            canonicalTitle = finalTitle,
+            mediaType = resolvedType,
+            year = finalYear,
+            posterUrl = finalPoster,
+            backdropUrl = finalBackdrop,
+            overview = finalOverview,
+            genres = finalGenres,
+            rating = finalRating,
+            episodeTitle = episodeTitle,
+            providerId = finalProviderId,
+            aiRecognized = aiRecognized,
+            aiError = aiError
+        )
+    }
+
+    suspend fun identifyItemWithAi(
+        itemId: Long,
+        manualHint: String? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val itemWithFiles = itemDao.getItemWithFiles(itemId)
+            ?: return@withContext Result.failure(IllegalArgumentException("Media item not found"))
+        val repFile = itemWithFiles.primaryFile ?: itemWithFiles.files.firstOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("No file attached"))
+        val settings = settingsDataStore.settingsFlow.first()
+
+        val aiResult = aiRepo.recognizeMedia(
+            fileName = repFile.fileName,
+            displayPath = repFile.displayPath,
+            parsedTitleHint = manualHint?.takeIf { it.isNotBlank() } ?: itemWithFiles.item.displayTitle,
+            mediaTypeHint = itemWithFiles.item.mediaType,
+            seasonHint = itemWithFiles.item.season,
+            episodeHint = itemWithFiles.item.episodeStart,
+            yearHint = itemWithFiles.item.year,
+            userManualHint = manualHint
+        )
+
+        val ai = aiResult.getOrElse { return@withContext Result.failure(it) }
+        val artwork = posterService.lookupArtwork(
+            title = ai.posterSearchQuery.ifBlank { ai.canonicalTitle },
+            mediaType = ai.mediaType,
+            year = ai.releaseYear,
+            tmdbApiKey = settings.tmdbApiKey
+        )
+
+        val finalTitle = artwork?.canonicalTitle?.takeIf { it.isNotBlank() } ?: ai.canonicalTitle
+        val finalPoster = artwork?.posterUrl ?: itemWithFiles.item.posterUrl
+        val finalBackdrop = artwork?.backdropUrl ?: finalPoster
+        val finalOverview = artwork?.overview ?: ai.synopsis.takeIf { it.isNotBlank() } ?: itemWithFiles.item.overview
+        val finalGenres = artwork?.genres ?: ai.genres.takeIf { it.isNotEmpty() }?.joinToString(", ")
+        val finalYear = artwork?.year ?: ai.releaseYear ?: itemWithFiles.item.year
+        val finalRating = artwork?.rating ?: itemWithFiles.item.rating
+
+        var seriesId = itemWithFiles.item.seriesId
+        val isEpisodic = ai.mediaType == "show" || ai.mediaType == "anime"
+        val resolvedSeason = ai.season ?: itemWithFiles.item.season ?: if (isEpisodic) 1 else null
+        val resolvedEp = ai.episodeNumber ?: itemWithFiles.item.episodeStart ?: if (isEpisodic) 1 else null
+
+        if (isEpisodic) {
+            val slug = MediaParser.toSlug(finalTitle)
+            val existingSeries = seriesDao.getBySlug(slug)
+            seriesId = if (existingSeries != null) {
+                seriesDao.updateSeries(
+                    existingSeries.copy(
+                        canonicalTitle = finalTitle,
+                        mediaType = ai.mediaType,
+                        posterUrl = finalPoster ?: existingSeries.posterUrl,
+                        backdropUrl = finalBackdrop ?: existingSeries.backdropUrl,
+                        overview = finalOverview ?: existingSeries.overview,
+                        genres = finalGenres ?: existingSeries.genres,
+                        year = finalYear ?: existingSeries.year,
+                        rating = finalRating ?: existingSeries.rating,
+                        providerId = artwork?.providerId ?: existingSeries.providerId
+                    )
+                )
+                existingSeries.id
+            } else {
+                seriesDao.insertSeries(
+                    SeriesEntity(
+                        slug = slug,
+                        canonicalTitle = finalTitle,
+                        mediaType = ai.mediaType,
+                        posterUrl = finalPoster,
+                        backdropUrl = finalBackdrop,
+                        overview = finalOverview,
+                        genres = finalGenres,
+                        year = finalYear,
+                        rating = finalRating,
+                        providerId = artwork?.providerId
+                    )
+                )
+            }
+        }
+
+        val displayTitle = if (isEpisodic && resolvedSeason != null && resolvedEp != null) {
+            "$finalTitle • S%02dE%02d".format(resolvedSeason, resolvedEp)
+        } else {
+            finalTitle
+        }
+
+        itemDao.updateMediaItem(
+            itemWithFiles.item.copy(
+                mediaType = if (isEpisodic) "show" else "movie",
+                seriesId = seriesId,
+                season = resolvedSeason,
+                episodeStart = resolvedEp,
+                year = finalYear,
+                displayTitle = displayTitle,
+                episodeTitle = ai.episodeTitle ?: itemWithFiles.item.episodeTitle,
+                posterUrl = finalPoster,
+                backdropUrl = finalBackdrop,
+                overview = finalOverview,
+                genres = finalGenres,
+                rating = finalRating,
+                isUnsorted = false,
+                aiRecognized = true,
+                providerId = artwork?.providerId ?: itemWithFiles.item.providerId
+            )
+        )
+
+        Result.success(displayTitle)
+    }
+
+    suspend fun refreshAllPosters(tmdbApiKey: String): Int = withContext(Dispatchers.IO) {
+        var updated = 0
+        val allSeries = seriesDao.observeAllSeries().first()
+        for (s in allSeries) {
+            val art = posterService.lookupArtwork(s.canonicalTitle, s.mediaType, s.year, tmdbApiKey)
+            if (art?.posterUrl != null) {
+                seriesDao.updateSeries(
+                    s.copy(
+                        posterUrl = art.posterUrl,
+                        backdropUrl = art.backdropUrl ?: s.backdropUrl,
+                        overview = art.overview ?: s.overview,
+                        genres = art.genres ?: s.genres,
+                        rating = art.rating ?: s.rating,
+                        providerId = art.providerId ?: s.providerId
+                    )
+                )
+                updated++
+            }
+        }
+        val moviesList = itemDao.observeMovies().first()
+        for (m in moviesList) {
+            val art = posterService.lookupArtwork(m.item.displayTitle, "movie", m.item.year, tmdbApiKey)
+            if (art?.posterUrl != null) {
+                itemDao.updateMediaItem(
+                    m.item.copy(
+                        posterUrl = art.posterUrl,
+                        backdropUrl = art.backdropUrl ?: m.item.backdropUrl,
+                        overview = art.overview ?: m.item.overview,
+                        genres = art.genres ?: m.item.genres,
+                        rating = art.rating ?: m.item.rating,
+                        providerId = art.providerId ?: m.item.providerId
+                    )
+                )
+                updated++
+            }
+        }
+        updated
+    }
+
+    suspend fun overridePrimaryFile(
+        canonicalKey: String,
+        mediaItemId: Long,
+        fileId: Long,
+        sourcePath: String
+    ) = withContext(Dispatchers.IO) {
+        overrideDao.upsertOverride(
+            UserOverrideEntity(
+                canonicalKey = canonicalKey,
+                forcedPrimaryPath = sourcePath
+            )
+        )
+        fileDao.setPrimaryFileForItem(mediaItemId, fileId)
+    }
+
+    suspend fun deleteMediaFileVariant(file: MediaFileEntity, deleteFromDevice: Boolean): Boolean = withContext(Dispatchers.IO) {
+        var deletedPhysically = true
+        if (deleteFromDevice) {
+            deletedPhysically = scanner.deleteDocument(file.sourcePath)
+        }
+        fileDao.deleteFileById(file.id)
+        val remaining = fileDao.getFilesForItem(file.mediaItemId)
+        if (remaining.isEmpty()) {
+            itemDao.pruneEmptyMediaItems()
+            seriesDao.pruneOrphanSeries()
+        } else if (remaining.none { it.isPrimary }) {
+            val best = remaining.maxByOrNull { it.qualityScore }!!
+            fileDao.setPrimaryFileForItem(file.mediaItemId, best.id)
+        }
+        deletedPhysically
+    }
+
+    suspend fun removeFolder(uriString: String) = withContext(Dispatchers.IO) {
+        folderDao.deleteFolder(uriString)
+    }
+
+    suspend fun updateWatchProgress(itemId: Long, positionMs: Long, durationMs: Long) = withContext(Dispatchers.IO) {
+        itemDao.updateWatchProgress(itemId, positionMs, durationMs, System.currentTimeMillis())
+    }
+
+    private suspend fun upsertFileVariant(
+        mediaItemId: Long,
+        parsed: com.example.domain.parser.ParsedMediaFile,
+        isPrimary: Boolean,
+        isHidden: Boolean,
+        confidence: Double
+    ) {
+        val existing = fileDao.getBySourcePath(parsed.uriString)
+        val entity = MediaFileEntity(
+            id = existing?.id ?: 0,
+            mediaItemId = mediaItemId,
+            sourcePath = parsed.uriString,
+            displayPath = parsed.displayPath,
+            fileName = parsed.fileName,
+            fileSizeBytes = parsed.fileSizeBytes,
+            partialHash = parsed.partialHash,
+            qualityScore = parsed.quality.score,
+            resolutionTag = parsed.quality.resolutionTag,
+            dynamicRangeTag = parsed.quality.dynamicRangeTag,
+            codecTag = parsed.quality.codecTag,
+            sourceTag = parsed.quality.sourceTag,
+            audioTag = parsed.quality.audioTag,
+            isPrimary = isPrimary,
+            isHidden = isHidden,
+            matchMethod = parsed.matchMethod,
+            matchConfidence = confidence
+        )
+        fileDao.insertMediaFile(entity)
+    }
+}
