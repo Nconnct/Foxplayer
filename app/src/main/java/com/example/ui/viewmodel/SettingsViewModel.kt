@@ -94,6 +94,18 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsStore.setDefaultAspectMode(mode) }
     }
 
+    fun setHoldPlaybackSpeed(speed: Float) {
+        viewModelScope.launch { settingsStore.setHoldPlaybackSpeed(speed) }
+    }
+
+    fun setDoubleTapSeekSeconds(seconds: Int) {
+        viewModelScope.launch { settingsStore.setDoubleTapSeekSeconds(seconds) }
+    }
+
+    fun setAutoPlayNextEpisode(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setAutoPlayNextEpisode(enabled) }
+    }
+
     fun clearMatchCache() {
         viewModelScope.launch {
             repo.clearMatchCache()

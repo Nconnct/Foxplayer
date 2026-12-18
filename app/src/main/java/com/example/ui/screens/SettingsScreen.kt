@@ -130,6 +130,9 @@ fun SettingsScreen(
     onToggleGestures: (Boolean) -> Unit,
     onToggleClockBattery: (Boolean) -> Unit,
     onDefaultAspectChange: (String) -> Unit,
+    onHoldSpeedChange: (Float) -> Unit,
+    onSeekStepChange: (Int) -> Unit,
+    onToggleAutoNext: (Boolean) -> Unit,
     onRefreshPosters: () -> Unit,
     onClearMatchCache: () -> Unit,
     onOpenCleanup: () -> Unit,
@@ -378,7 +381,7 @@ fun SettingsScreen(
                         SettingsRowItem(
                             icon = Icons.Filled.PlayCircleOutline,
                             title = "Playback",
-                            trailingSummary = "${settings.defaultPlaybackSpeed}x",
+                            trailingSummary = "${settings.defaultPlaybackSpeed}x • Hold ${settings.holdPlaybackSpeed}x",
                             testTag = "settings_row_playback",
                             onClick = { activeSheet = SettingsSheetType.PLAYBACK_SPEED }
                         ),
@@ -614,6 +617,50 @@ fun SettingsScreen(
                                     )
                                 )
                             }
+                        }
+                        Text("Tap & Hold Gesture Speed", style = MaterialTheme.typography.titleMedium, color = FoxAmber)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1.5f, 2.0f).forEach { holdSpd ->
+                                FilterChip(
+                                    selected = kotlin.math.abs(settings.holdPlaybackSpeed - holdSpd) < 0.05f,
+                                    onClick = { onHoldSpeedChange(holdSpd) },
+                                    label = { Text("Hold ${holdSpd}x") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = FoxAmber,
+                                        selectedLabelColor = Color.Black,
+                                        containerColor = ObsidianSurface,
+                                        labelColor = TextSecondary
+                                    )
+                                )
+                            }
+                        }
+                        Text("Double-Tap Seek Step", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(5, 10, 15, 30).forEach { sec ->
+                                FilterChip(
+                                    selected = settings.doubleTapSeekSeconds == sec,
+                                    onClick = { onSeekStepChange(sec) },
+                                    label = { Text("${sec}s") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = NetflixCrimson,
+                                        selectedLabelColor = Color.White,
+                                        containerColor = ObsidianSurface,
+                                        labelColor = TextSecondary
+                                    )
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Auto-Play Next Episode", color = Color.White)
+                            Switch(
+                                checked = settings.autoPlayNextEpisode,
+                                onCheckedChange = onToggleAutoNext,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = AiSparkEmerald)
+                            )
                         }
                         Spacer(Modifier.height(16.dp))
                     }

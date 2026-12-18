@@ -284,6 +284,9 @@ fun FoxNavHost() {
                             onToggleGestures = settingsVm::setGesturesEnabled,
                             onToggleClockBattery = settingsVm::setShowPlayerClockBattery,
                             onDefaultAspectChange = settingsVm::setDefaultAspectMode,
+                            onHoldSpeedChange = settingsVm::setHoldPlaybackSpeed,
+                            onSeekStepChange = settingsVm::setDoubleTapSeekSeconds,
+                            onToggleAutoNext = settingsVm::setAutoPlayNextEpisode,
                             onRefreshPosters = settingsVm::refreshAllPosters,
                             onClearMatchCache = settingsVm::clearMatchCache,
                             onOpenCleanup = { navController.navigate(FoxRoute.Cleanup) },
@@ -384,7 +387,10 @@ fun FoxNavHost() {
                             onUpdateSubtitleFont = playerVm::updateSubtitleFont,
                             onUpdateSubtitleSize = playerVm::updateSubtitleSize,
                             onUpdateSubtitleColor = playerVm::updateSubtitleColor,
-                            onUpdateSubtitleAlpha = playerVm::updateSubtitleBackdropAlpha
+                            onUpdateSubtitleAlpha = playerVm::updateSubtitleBackdropAlpha,
+                            onUpdateHoldSpeed = playerVm::updateHoldPlaybackSpeed,
+                            onUpdateSeekStepSeconds = playerVm::updateDoubleTapSeekSeconds,
+                            onUpdateAutoNext = playerVm::updateAutoPlayNextEpisode
                         )
                     }
                 }

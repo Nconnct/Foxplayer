@@ -96,4 +96,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun updateSubtitleBackdropAlpha(alpha: Float) {
         viewModelScope.launch { settingsStore.setSubtitleBackdropAlpha(alpha) }
     }
+
+    fun updateHoldPlaybackSpeed(speed: Float) {
+        viewModelScope.launch { settingsStore.setHoldPlaybackSpeed(speed) }
+    }
+
+    fun updateDoubleTapSeekSeconds(seconds: Int) {
+        viewModelScope.launch { settingsStore.setDoubleTapSeekSeconds(seconds) }
+    }
+
+    fun updateAutoPlayNextEpisode(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setAutoPlayNextEpisode(enabled) }
+    }
 }

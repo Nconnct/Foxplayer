@@ -44,6 +44,9 @@ data class UserSettings(
     val subtitleColor: SubtitleColorChoice = SubtitleColorChoice.WHITE,
     val subtitleBackdropAlpha: Float = 0.65f,
     val defaultPlaybackSpeed: Float = 1.0f,
+    val holdPlaybackSpeed: Float = 2.0f,
+    val doubleTapSeekSeconds: Int = 10,
+    val autoPlayNextEpisode: Boolean = true,
     val gesturesEnabled: Boolean = true,
     val showPlayerClockBattery: Boolean = true,
     val defaultAspectMode: String = "FIT",
@@ -62,6 +65,9 @@ class SettingsDataStore(private val context: Context) {
         val SUBTITLE_COLOR = stringPreferencesKey("subtitle_color")
         val SUBTITLE_BG_ALPHA = floatPreferencesKey("subtitle_bg_alpha")
         val DEFAULT_SPEED = floatPreferencesKey("default_speed")
+        val HOLD_PLAYBACK_SPEED = floatPreferencesKey("hold_playback_speed")
+        val DOUBLE_TAP_SEEK_SECONDS = intPreferencesKey("double_tap_seek_seconds")
+        val AUTO_PLAY_NEXT_EPISODE = booleanPreferencesKey("auto_play_next_episode")
         val GESTURES_ENABLED = booleanPreferencesKey("gestures_enabled")
         val SHOW_PLAYER_CLOCK_BATTERY = booleanPreferencesKey("show_player_clock_battery")
         val DEFAULT_ASPECT_MODE = stringPreferencesKey("default_aspect_mode")
@@ -85,6 +91,9 @@ class SettingsDataStore(private val context: Context) {
                 ?: SubtitleColorChoice.WHITE,
             subtitleBackdropAlpha = prefs[Keys.SUBTITLE_BG_ALPHA] ?: 0.65f,
             defaultPlaybackSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f,
+            holdPlaybackSpeed = prefs[Keys.HOLD_PLAYBACK_SPEED] ?: 2.0f,
+            doubleTapSeekSeconds = prefs[Keys.DOUBLE_TAP_SEEK_SECONDS] ?: 10,
+            autoPlayNextEpisode = prefs[Keys.AUTO_PLAY_NEXT_EPISODE] ?: true,
             gesturesEnabled = prefs[Keys.GESTURES_ENABLED] ?: true,
             showPlayerClockBattery = prefs[Keys.SHOW_PLAYER_CLOCK_BATTERY] ?: true,
             defaultAspectMode = prefs[Keys.DEFAULT_ASPECT_MODE] ?: "FIT",
@@ -137,6 +146,18 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setDefaultSpeed(speed: Float) {
         context.dataStore.edit { it[Keys.DEFAULT_SPEED] = speed.coerceIn(0.5f, 2.0f) }
+    }
+
+    suspend fun setHoldPlaybackSpeed(speed: Float) {
+        context.dataStore.edit { it[Keys.HOLD_PLAYBACK_SPEED] = if (speed <= 1.6f) 1.5f else 2.0f }
+    }
+
+    suspend fun setDoubleTapSeekSeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.DOUBLE_TAP_SEEK_SECONDS] = seconds.coerceIn(5, 30) }
+    }
+
+    suspend fun setAutoPlayNextEpisode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_PLAY_NEXT_EPISODE] = enabled }
     }
 
     suspend fun setGesturesEnabled(enabled: Boolean) {
