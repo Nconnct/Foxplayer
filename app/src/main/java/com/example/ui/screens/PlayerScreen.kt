@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,21 +54,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Forward5
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -78,7 +80,7 @@ import androidx.compose.material.icons.filled.Replay5
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeOff
@@ -1042,7 +1044,15 @@ fun PlayerScreen(
             )
         }
 
-        // Main Frosted Glass Cinema Player HUD
+        // Main Arc-Style Frosted Glass Cinema Player HUD
+        var arcToastText by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(arcToastText) {
+            if (arcToastText != null) {
+                delay(1_800L)
+                arcToastText = null
+            }
+        }
+
         AnimatedVisibility(
             visible = controlsVisible && !isLocked,
             enter = fadeIn(),
@@ -1054,59 +1064,68 @@ fun PlayerScreen(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to ObsidianBg.copy(alpha = 0.62f),
-                            0.22f to Color.Transparent,
-                            0.72f to Color.Transparent,
-                            1.0f to ObsidianBg.copy(alpha = 0.78f)
+                            0.0f to ObsidianBg.copy(alpha = 0.64f),
+                            0.20f to Color.Transparent,
+                            0.65f to Color.Transparent,
+                            1.0f to ObsidianBg.copy(alpha = 0.84f)
                         )
                     )
             ) {
-                // TOP GLASS HUD BAR
-                Row(
+                // ARC TOP HUD BAR: [ <  Queue ]   Title (Centered)   [ Cast  Camera  Mute  Rotate ]
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    // Left: Back Circle + Frosted Title & Active Status Badges
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.align(Alignment.CenterStart),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassIconButton(
+                        GlassGroupIconButton(
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Exit player",
                             onClick = onBack,
-                            visualSize = 42.dp,
                             testTagName = "player_back_button"
                         )
+                        GlassGroupIconButton(
+                            icon = Icons.AutoMirrored.Filled.PlaylistPlay,
+                            contentDescription = if (seriesEpisodes.isNotEmpty()) "Episodes playlist" else "Bookmarks & tools",
+                            onClick = {
+                                activeSheet = if (seriesEpisodes.isNotEmpty()) PlayerSheet.EPISODES else PlayerSheet.TOOLS
+                            },
+                            testTagName = "player_episodes_button"
+                        )
+                    }
 
-                        GlassShadeSurface(
-                            shape = RoundedCornerShape(50),
-                            tintColor = Color(0x781A1C24),
-                            highlightAlpha = 0.24f,
-                            modifier = Modifier.weight(1f, fill = false)
-                        ) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 148.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = titleText,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            ),
+                            color = Color.White.copy(alpha = 0.90f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                        if (sleepTimerRemainingSec > 0 || audioBoostGainMb > 0 || (loopPointAMs != null && loopPointBMs != null) || playbackSpeed != 1.0f) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = titleText,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (sleepTimerRemainingSec > 0) {
+                                if (playbackSpeed != 1.0f) {
                                     Text(
-                                        text = "${sleepTimerRemainingSec / 60}m",
+                                        text = "${playbackSpeed}x",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = FoxAmber
+                                        color = Color(0xFF60A5FA)
                                     )
                                 }
                                 if (audioBoostGainMb > 0) {
@@ -1114,6 +1133,13 @@ fun PlayerScreen(
                                         text = "BOOST",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = AiSparkEmerald
+                                    )
+                                }
+                                if (sleepTimerRemainingSec > 0) {
+                                    Text(
+                                        text = "${sleepTimerRemainingSec / 60}m",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = FoxAmber
                                     )
                                 }
                                 if (loopPointAMs != null && loopPointBMs != null) {
@@ -1127,112 +1153,28 @@ fun PlayerScreen(
                         }
                     }
 
-                    // Right: Live Clock + Battery % Glass Pill + Utility Glass Capsule
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (settings.showPlayerClockBattery) {
-                            GlassStatusClockBatteryPill(
-                                clockText = clockLabel,
-                                batteryPct = batteryPct,
-                                isCharging = batteryCharging
-                            )
-                        }
-
-                        GlassShadeSurface(
-                            shape = RoundedCornerShape(50),
-                            tintColor = Color(0x7E1B1D26),
-                            highlightAlpha = 0.28f
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                GlassGroupIconButton(
-                                    icon = Icons.Filled.BookmarkAdd,
-                                    contentDescription = "Add timestamp bookmark",
-                                    onClick = {
-                                        val label = formatDuration(currentPosMs)
-                                        if (bookmarks.none { abs(it.positionMs - currentPosMs) < 1500L }) {
-                                            bookmarks = (bookmarks + VideoBookmark(currentPosMs, "Bookmark · $label"))
-                                                .sortedBy { it.positionMs }
-                                        }
-                                        activeSheet = PlayerSheet.TOOLS
-                                    },
-                                    testTagName = "player_bookmark_button"
-                                )
-                                GlassGroupIconButton(
-                                    icon = Icons.Filled.PictureInPictureAlt,
-                                    contentDescription = "Picture in Picture",
-                                    onClick = { enterPipMode(activity) },
-                                    testTagName = "player_pip_top_button"
-                                )
-                                GlassGroupIconButton(
-                                    icon = Icons.Filled.MoreVert,
-                                    contentDescription = "Player tools and features",
-                                    onClick = { activeSheet = PlayerSheet.TOOLS },
-                                    testTagName = "player_more_button"
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // LEFT-EDGE FLOATING GLASS VERTICAL PILL (Lock, Rotate, Night Filter)
-                GlassShadeSurface(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 16.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    tintColor = Color(0x821B1D26),
-                    highlightAlpha = 0.3f
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         GlassGroupIconButton(
-                            icon = Icons.Filled.LockOpen,
-                            contentDescription = "Lock controls",
-                            onClick = { isLocked = true },
-                            testTagName = "player_lock_button"
+                            icon = Icons.Filled.Cast,
+                            contentDescription = "Stream & cast info",
+                            onClick = { activeSheet = PlayerSheet.TOOLS },
+                            testTagName = "player_cast_button"
                         )
                         GlassGroupIconButton(
-                            icon = Icons.Filled.ScreenRotation,
-                            contentDescription = "Rotate screen",
-                            onClick = { isPortraitMode = !isPortraitMode },
-                            tint = if (isPortraitMode) AiSparkEmerald else Color.White,
-                            testTagName = "player_rotate_button"
-                        )
-                        GlassGroupIconButton(
-                            icon = Icons.Filled.Bedtime,
-                            contentDescription = "Night eye comfort filter",
-                            onClick = { nightFilterLevel = (nightFilterLevel + 1) % 3 },
-                            tint = if (nightFilterLevel > 0) FoxAmber else Color.White,
-                            testTagName = "player_night_mode_button"
-                        )
-                    }
-                }
-
-                // RIGHT-EDGE FLOATING GLASS VERTICAL PILL (Aspect, Mute, Mirror)
-                GlassShadeSurface(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 16.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    tintColor = Color(0x821B1D26),
-                    highlightAlpha = 0.3f
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        GlassGroupIconButton(
-                            icon = Icons.Filled.AspectRatio,
-                            contentDescription = "Aspect ${fitMode.label}",
+                            icon = Icons.Filled.PhotoCamera,
+                            contentDescription = "Bookmark moment",
                             onClick = {
-                                fitMode = FitMode.entries[(fitMode.ordinal + 1) % FitMode.entries.size]
+                                val label = formatDuration(currentPosMs)
+                                if (bookmarks.none { abs(it.positionMs - currentPosMs) < 1500L }) {
+                                    bookmarks = (bookmarks + VideoBookmark(currentPosMs, "Moment · $label"))
+                                        .sortedBy { it.positionMs }
+                                }
+                                arcToastText = "Moment bookmarked ($label)"
                             },
-                            tint = if (fitMode != FitMode.FIT) AiSparkEmerald else Color.White,
-                            testTagName = "player_aspect_button"
+                            testTagName = "player_bookmark_button"
                         )
                         GlassGroupIconButton(
                             icon = if (isMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
@@ -1242,65 +1184,49 @@ fun PlayerScreen(
                             testTagName = "player_mute_button"
                         )
                         GlassGroupIconButton(
-                            icon = Icons.Filled.Flip,
-                            contentDescription = "Mirror flip video",
-                            onClick = { isMirrored = !isMirrored },
-                            tint = if (isMirrored) FoxAmber else Color.White,
-                            testTagName = "player_mirror_button"
+                            icon = Icons.Filled.ScreenRotation,
+                            contentDescription = "Rotate screen",
+                            onClick = { isPortraitMode = !isPortraitMode },
+                            tint = if (isPortraitMode) AiSparkEmerald else Color.White,
+                            testTagName = "player_rotate_button"
                         )
                     }
                 }
 
-                // CENTER FLOATING FROSTED GLASS TRANSPORT ORBS
-                Row(
-                    modifier = Modifier.align(Alignment.Center),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(26.dp)
-                ) {
-                    GlassIconButton(
-                        icon = when (settings.doubleTapSeekSeconds) {
-                            5 -> Icons.Filled.Replay5
-                            30 -> Icons.Filled.Replay30
-                            else -> Icons.Filled.Replay10
-                        },
-                        contentDescription = "Rewind ${settings.doubleTapSeekSeconds}s",
-                        onClick = {
-                            val delta = settings.doubleTapSeekSeconds * 1000L
-                            player.seekTo((player.currentPosition - delta).coerceAtLeast(0L))
-                        },
-                        visualSize = 52.dp,
-                        iconSize = 26.dp,
-                        testTagName = "player_center_rewind"
-                    )
-
-                    GlassIconButton(
-                        icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        onClick = { if (player.isPlaying) player.pause() else player.play() },
-                        visualSize = 72.dp,
-                        iconSize = 36.dp,
-                        testTagName = "player_play_pause_button"
-                    )
-
-                    GlassIconButton(
-                        icon = when (settings.doubleTapSeekSeconds) {
-                            5 -> Icons.Filled.Forward5
-                            30 -> Icons.Filled.Forward30
-                            else -> Icons.Filled.Forward10
-                        },
-                        contentDescription = "Forward ${settings.doubleTapSeekSeconds}s",
-                        onClick = {
-                            val delta = settings.doubleTapSeekSeconds * 1000L
-                            val dur = player.duration.coerceAtLeast(0L)
-                            player.seekTo((player.currentPosition + delta).coerceAtMost(dur))
-                        },
-                        visualSize = 52.dp,
-                        iconSize = 26.dp,
-                        testTagName = "player_center_forward"
+                // Optional subtle Clock + Battery pill tucked below top-right if enabled
+                if (settings.showPlayerClockBattery) {
+                    GlassStatusClockBatteryPill(
+                        clockText = clockLabel,
+                        batteryPct = batteryPct,
+                        isCharging = batteryCharging,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 56.dp, end = 16.dp)
                     )
                 }
 
-                // BOTTOM AREA: Skip Intro / Restore Screen chips + Frosted Glass Control Dock
+                // Arc Quick Glass Toast (e.g. bookmark / boost confirmation)
+                if (arcToastText != null) {
+                    GlassShadeSurface(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 60.dp),
+                        shape = RoundedCornerShape(50),
+                        tintColor = Color(0xA61D202A),
+                        highlightAlpha = 0.34f
+                    ) {
+                        Text(
+                            text = arcToastText.orEmpty(),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
+                // ARC BOTTOM HUD: Chips + Right Utility Strip + Full-Width Scrubber + Centered Frosted Pill Dock
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1308,231 +1234,278 @@ fun PlayerScreen(
                         .navigationBarsPadding()
                         .padding(horizontal = 18.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    // Contextual Frosted Action Chips above Dock (Restore Screen / Skip Intro)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val showRestore = fitMode != FitMode.FIT || pinchScale > 1.03f || isMirrored
-                        val showSkipIntro = mediaItem?.item?.seriesId != null &&
-                            currentPosMs in 5_000L..140_000L && durationMs > 160_000L
+                    // Contextual Frosted Action Chips (Restore Screen / Skip Intro)
+                    val showRestore = fitMode != FitMode.FIT || pinchScale > 1.03f || isMirrored
+                    val showSkipIntro = mediaItem?.item?.seriesId != null &&
+                        currentPosMs in 5_000L..140_000L && durationMs > 160_000L
 
-                        if (showRestore) {
-                            GlassShadeSurface(
-                                modifier = Modifier
-                                    .padding(horizontal = 6.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable {
-                                        fitMode = FitMode.FIT
-                                        pinchScale = 1f
-                                        panOffset = Offset.Zero
-                                        isMirrored = false
-                                    }
-                                    .testTag("player_restore_screen_button"),
-                                shape = RoundedCornerShape(50),
-                                tintColor = Color(0x9E20222C),
-                                highlightAlpha = 0.34f
-                            ) {
-                                Text(
-                                    text = if (pinchScale > 1.03f) "Reset Zoom (${"%.1f".format(pinchScale)}x)" else "Restore Screen",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                )
+                    if (showRestore || showSkipIntro) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (showRestore) {
+                                GlassShadeSurface(
+                                    modifier = Modifier
+                                        .padding(horizontal = 6.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            fitMode = FitMode.FIT
+                                            pinchScale = 1f
+                                            panOffset = Offset.Zero
+                                            isMirrored = false
+                                        }
+                                        .testTag("player_restore_screen_button"),
+                                    shape = RoundedCornerShape(50),
+                                    tintColor = Color(0x9E20222C),
+                                    highlightAlpha = 0.34f
+                                ) {
+                                    Text(
+                                        text = if (pinchScale > 1.03f) "Reset Zoom (${"%.1f".format(pinchScale)}x)" else "Restore Screen",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                }
                             }
-                        }
-
-                        if (showSkipIntro) {
-                            GlassShadeSurface(
-                                modifier = Modifier
-                                    .padding(horizontal = 6.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable {
-                                        val target = (currentPosMs + 85_000L).coerceAtMost(durationMs)
-                                        player.seekTo(target)
-                                    }
-                                    .testTag("player_skip_intro_button"),
-                                shape = RoundedCornerShape(50),
-                                tintColor = Color(0xA6291A16),
-                                highlightAlpha = 0.38f
-                            ) {
-                                Text(
-                                    text = "Skip Intro +85s",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = FoxAmber,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                )
+                            if (showSkipIntro) {
+                                GlassShadeSurface(
+                                    modifier = Modifier
+                                        .padding(horizontal = 6.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            val target = (currentPosMs + 85_000L).coerceAtMost(durationMs)
+                                            player.seekTo(target)
+                                        }
+                                        .testTag("player_skip_intro_button"),
+                                    shape = RoundedCornerShape(50),
+                                    tintColor = Color(0xA6291A16),
+                                    highlightAlpha = 0.38f
+                                ) {
+                                    Text(
+                                        text = "Skip Intro +85s",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = FoxAmber,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // Frosted Floating Glass Bottom Dock
-                    GlassShadeSurface(
+                    // 1. Arc Right-Aligned Quick Utility Strip (Audio, CC, Boost, PiP, Speed, Settings/Tools)
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        tintColor = Color(0x96181A22),
-                        highlightAlpha = 0.28f
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
+                        GlassGroupIconButton(
+                            icon = Icons.Filled.MusicNote,
+                            contentDescription = "Audio tracks",
+                            onClick = { activeSheet = PlayerSheet.AUDIO },
+                            testTagName = "player_audio_button"
+                        )
+                        GlassGroupIconButton(
+                            icon = Icons.Filled.ClosedCaption,
+                            contentDescription = "Subtitles and Font",
+                            onClick = { activeSheet = PlayerSheet.SUBTITLES },
+                            testTagName = "player_subtitles_button"
+                        )
+                        GlassGroupIconButton(
+                            icon = Icons.Filled.Headphones,
+                            contentDescription = "Toggle voice boost",
+                            onClick = {
+                                audioBoostGainMb = if (audioBoostGainMb > 0) 0 else 700
+                                arcToastText = if (audioBoostGainMb > 0) "Voice Boost 150%" else "Voice Boost Off"
+                            },
+                            tint = if (audioBoostGainMb > 0) AiSparkEmerald else Color.White,
+                            testTagName = "player_headphone_boost_button"
+                        )
+                        GlassGroupIconButton(
+                            icon = Icons.Filled.PictureInPictureAlt,
+                            contentDescription = "Picture in Picture",
+                            onClick = { enterPipMode(activity) },
+                            testTagName = "player_pip_top_button"
+                        )
+                        GlassGroupIconButton(
+                            icon = Icons.Filled.Speed,
+                            contentDescription = "Playback speed (${playbackSpeed}x)",
+                            onClick = { activeSheet = PlayerSheet.SPEED },
+                            tint = if (playbackSpeed != 1.0f) Color(0xFF4F8DFF) else Color.White,
+                            testTagName = "player_speed_button"
+                        )
+                        GlassGroupIconButton(
+                            icon = Icons.Filled.Tune,
+                            contentDescription = "Player tools and features",
+                            onClick = { activeSheet = PlayerSheet.TOOLS },
+                            tint = if (sleepTimerRemainingSec > 0 || loopPointAMs != null || nightFilterLevel > 0) FoxAmber else Color.White,
+                            testTagName = "player_more_button"
+                        )
+                    }
+
+                    // 2. Full-Width Scrubber Slider + Corner Timestamps Underneath
+                    val sliderMax = durationMs.coerceAtLeast(1L).toFloat()
+                    val displayPos = if (seekDragTargetMs >= 0L) seekDragTargetMs else currentPosMs
+                    val endLabel = if (showRemainingTime && durationMs > 0L) {
+                        "-${formatDuration((durationMs - displayPos).coerceAtLeast(0L))}"
+                    } else {
+                        formatDuration(durationMs)
+                    }
+
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(bufferedPct)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.30f))
+                        )
+                        Slider(
+                            value = displayPos.toFloat().coerceIn(0f, sliderMax),
+                            onValueChange = { pos -> seekDragTargetMs = pos.toLong() },
+                            onValueChangeFinished = {
+                                if (seekDragTargetMs >= 0L) {
+                                    player.seekTo(seekDragTargetMs)
+                                    seekDragTargetMs = -1L
+                                }
+                            },
+                            valueRange = 0f..sliderMax,
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = Color.White,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.24f)
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .height(28.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = formatDuration(displayPos),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White.copy(alpha = 0.90f)
+                        )
+                        Text(
+                            text = endLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { showRemainingTime = !showRemainingTime }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    // 3. Arc Centered Frosted Glass Pill Dock: [ Lock ] | [ -10s ] [ |< ] [ || ] [ >| ] [ +10s ] | [ Aspect ]
+                    GlassShadeSurface(
+                        shape = RoundedCornerShape(22.dp),
+                        tintColor = Color(0x901C1E28),
+                        highlightAlpha = 0.30f,
+                        blurRadius = 22.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val sliderMax = durationMs.coerceAtLeast(1L).toFloat()
-                            val displayPos = if (seekDragTargetMs >= 0L) seekDragTargetMs else currentPosMs
-                            val endLabel = if (showRemainingTime && durationMs > 0L) {
-                                "-${formatDuration((durationMs - displayPos).coerceAtLeast(0L))}"
-                            } else {
-                                formatDuration(durationMs)
-                            }
+                            GlassGroupIconButton(
+                                icon = Icons.Filled.LockOpen,
+                                contentDescription = "Lock controls",
+                                onClick = { isLocked = true },
+                                testTagName = "player_lock_button"
+                            )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = formatDuration(displayPos),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 2.dp)
+                                    .width(1.dp)
+                                    .height(24.dp)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                            )
 
-                                Box(
-                                    modifier = Modifier.weight(1f),
-                                    contentAlignment = Alignment.CenterStart
-                                ) {
-                                    // Subtle buffered progress track behind slider
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(bufferedPct)
-                                            .height(3.dp)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(Color.White.copy(alpha = 0.28f))
-                                    )
-                                    Slider(
-                                        value = displayPos.toFloat().coerceIn(0f, sliderMax),
-                                        onValueChange = { pos -> seekDragTargetMs = pos.toLong() },
-                                        onValueChangeFinished = {
-                                            if (seekDragTargetMs >= 0L) {
-                                                player.seekTo(seekDragTargetMs)
-                                                seekDragTargetMs = -1L
-                                            }
-                                        },
-                                        valueRange = 0f..sliderMax,
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = Color.White,
-                                            activeTrackColor = NetflixCrimson,
-                                            inactiveTrackColor = Color.White.copy(alpha = 0.16f)
-                                        ),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
+                            GlassGroupIconButton(
+                                icon = when (settings.doubleTapSeekSeconds) {
+                                    5 -> Icons.Filled.Replay5
+                                    30 -> Icons.Filled.Replay30
+                                    else -> Icons.Filled.Replay10
+                                },
+                                contentDescription = "Rewind ${settings.doubleTapSeekSeconds}s",
+                                onClick = {
+                                    val delta = settings.doubleTapSeekSeconds * 1000L
+                                    player.seekTo((player.currentPosition - delta).coerceAtLeast(0L))
+                                },
+                                testTagName = "player_center_rewind"
+                            )
+                            GlassGroupIconButton(
+                                icon = Icons.Filled.SkipPrevious,
+                                contentDescription = "Previous episode",
+                                enabled = prevEpisodeId != null,
+                                onClick = { prevEpisodeId?.let(onPlayEpisodeId) },
+                                testTagName = "player_prev_episode_button"
+                            )
+                            GlassGroupIconButton(
+                                icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                onClick = { if (player.isPlaying) player.pause() else player.play() },
+                                testTagName = "player_play_pause_button"
+                            )
+                            GlassGroupIconButton(
+                                icon = Icons.Filled.SkipNext,
+                                contentDescription = "Next episode",
+                                enabled = nextEpisodeId != null,
+                                onClick = { nextEpisodeId?.let(onPlayEpisodeId) },
+                                testTagName = "player_next_episode_button"
+                            )
+                            GlassGroupIconButton(
+                                icon = when (settings.doubleTapSeekSeconds) {
+                                    5 -> Icons.Filled.Forward5
+                                    30 -> Icons.Filled.Forward30
+                                    else -> Icons.Filled.Forward10
+                                },
+                                contentDescription = "Forward ${settings.doubleTapSeekSeconds}s",
+                                onClick = {
+                                    val delta = settings.doubleTapSeekSeconds * 1000L
+                                    val dur = player.duration.coerceAtLeast(0L)
+                                    player.seekTo((player.currentPosition + delta).coerceAtMost(dur))
+                                },
+                                testTagName = "player_center_forward"
+                            )
 
-                                Text(
-                                    text = endLabel,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { showRemainingTime = !showRemainingTime }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 2.dp)
+                                    .width(1.dp)
+                                    .height(24.dp)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                            )
 
-                            // Dock Actions Row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Left: Episodes, Audio Tracks, Speed Pill
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (seriesEpisodes.isNotEmpty()) {
-                                        GlassGroupIconButton(
-                                            icon = Icons.AutoMirrored.Filled.PlaylistPlay,
-                                            contentDescription = "Episodes list",
-                                            onClick = { activeSheet = PlayerSheet.EPISODES },
-                                            testTagName = "player_episodes_button"
-                                        )
-                                    }
-                                    GlassGroupIconButton(
-                                        icon = Icons.Filled.Audiotrack,
-                                        contentDescription = "Audio tracks",
-                                        onClick = { activeSheet = PlayerSheet.AUDIO },
-                                        tint = if (audioBoostGainMb > 0) AiSparkEmerald else Color.White,
-                                        testTagName = "player_audio_button"
-                                    )
-                                    Surface(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .clickable { activeSheet = PlayerSheet.SPEED }
-                                            .testTag("player_speed_button"),
-                                        shape = RoundedCornerShape(50),
-                                        color = if (playbackSpeed != 1.0f) FoxAmber.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.1f),
-                                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.2f))
-                                    ) {
-                                        Text(
-                                            text = "${playbackSpeed}x",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = if (playbackSpeed != 1.0f) FoxAmber else Color.White,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                        )
-                                    }
-                                }
-
-                                // Center: Prev Ep, Repeat One, Next Ep
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    GlassGroupIconButton(
-                                        icon = Icons.Filled.SkipPrevious,
-                                        contentDescription = "Previous episode",
-                                        enabled = prevEpisodeId != null,
-                                        onClick = { prevEpisodeId?.let(onPlayEpisodeId) },
-                                        testTagName = "player_prev_episode_button"
-                                    )
-                                    GlassGroupIconButton(
-                                        icon = if (repeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                                        contentDescription = "Toggle repeat video",
-                                        onClick = { repeatOne = !repeatOne },
-                                        tint = if (repeatOne) FoxAmber else Color.White,
-                                        testTagName = "player_repeat_button"
-                                    )
-                                    GlassGroupIconButton(
-                                        icon = Icons.Filled.SkipNext,
-                                        contentDescription = "Next episode",
-                                        enabled = nextEpisodeId != null,
-                                        onClick = { nextEpisodeId?.let(onPlayEpisodeId) },
-                                        testTagName = "player_next_episode_button"
-                                    )
-                                }
-
-                                // Right: Subtitles & Font, Tools/Features, Fullscreen Fill
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    GlassGroupIconButton(
-                                        icon = Icons.Filled.Subtitles,
-                                        contentDescription = "Subtitles and Font",
-                                        onClick = { activeSheet = PlayerSheet.SUBTITLES },
-                                        testTagName = "player_subtitles_button"
-                                    )
-                                    GlassGroupIconButton(
-                                        icon = Icons.Filled.Tune,
-                                        contentDescription = "Sleep timer, A-B loop & stats",
-                                        onClick = { activeSheet = PlayerSheet.TOOLS },
-                                        tint = if (sleepTimerRemainingSec > 0 || loopPointAMs != null) FoxAmber else Color.White,
-                                        testTagName = "player_tools_button"
-                                    )
-                                    GlassGroupIconButton(
-                                        icon = if (fitMode == FitMode.FILL) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                                        contentDescription = "Toggle zoom fill",
-                                        onClick = {
-                                            fitMode = if (fitMode == FitMode.FIT) FitMode.FILL else FitMode.FIT
-                                        },
-                                        testTagName = "player_fullscreen_fit_button"
-                                    )
-                                }
-                            }
+                            GlassGroupIconButton(
+                                icon = Icons.Filled.CropFree,
+                                contentDescription = "Aspect ${fitMode.label}",
+                                onClick = {
+                                    fitMode = FitMode.entries[(fitMode.ordinal + 1) % FitMode.entries.size]
+                                    arcToastText = "Aspect: ${fitMode.label}"
+                                },
+                                tint = if (fitMode != FitMode.FIT) AiSparkEmerald else Color.White,
+                                testTagName = "player_aspect_button"
+                            )
                         }
                     }
                 }
@@ -1983,6 +1956,59 @@ fun PlayerScreen(
                                 border = BorderStroke(1.dp, BorderHairline)
                             ) {
                                 Text("Clear", color = NetflixCrimson)
+                            }
+                        }
+
+                        // Quick Video Modes (Night Eye Filter, Mirror Flip, Repeat One)
+                        Text("Screen & Playback Modes", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                FilterChip(
+                                    selected = nightFilterLevel > 0,
+                                    onClick = { nightFilterLevel = (nightFilterLevel + 1) % 3 },
+                                    leadingIcon = { Icon(Icons.Filled.Bedtime, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    label = { Text(if (nightFilterLevel == 0) "Night Filter Off" else "Night Filter L$nightFilterLevel") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = FoxAmber,
+                                        selectedLabelColor = Color.Black,
+                                        containerColor = ObsidianBg,
+                                        labelColor = TextSecondary
+                                    )
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = isMirrored,
+                                    onClick = { isMirrored = !isMirrored },
+                                    leadingIcon = { Icon(Icons.Filled.Flip, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    label = { Text("Mirror Flip") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = FoxAmber,
+                                        selectedLabelColor = Color.Black,
+                                        containerColor = ObsidianBg,
+                                        labelColor = TextSecondary
+                                    )
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = repeatOne,
+                                    onClick = { repeatOne = !repeatOne },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (repeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    label = { Text(if (repeatOne) "Repeat: One" else "Repeat: Off") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = AiSparkEmerald,
+                                        selectedLabelColor = Color.Black,
+                                        containerColor = ObsidianBg,
+                                        labelColor = TextSecondary
+                                    )
+                                )
                             }
                         }
 

@@ -79,15 +79,9 @@ import com.example.ui.components.FluidGlassCard
 import com.example.ui.components.FluidGlassCircleButton
 import com.example.ui.components.GeneratedCinemaPosterPlaceholder
 import com.example.ui.components.QualityBadgePill
-import com.example.ui.theme.AiSparkEmerald
-import com.example.ui.theme.BorderHairline
-import com.example.ui.theme.FoxAmber
+import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianGlass
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.IdentifyUiState
 import java.util.Locale
 
@@ -105,11 +99,12 @@ fun MovieDetailScreen(
     onReIdentifyAi: (Long, String?) -> Unit,
     onClearAiState: () -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     if (movie == null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ObsidianBg),
+                .background(foxColors.backdropBase),
             contentAlignment = Alignment.Center
         ) {
             CircularProgressIndicator(color = NetflixCrimson)
@@ -129,7 +124,7 @@ fun MovieDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg),
+            .background(foxColors.backdropBase),
         contentPadding = PaddingValues(bottom = 80.dp)
     ) {
         item {
@@ -175,7 +170,7 @@ fun MovieDetailScreen(
                     Text(
                         text = movie.item.overview,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = foxColors.textPrimary.copy(alpha = 0.88f),
                         textAlign = TextAlign.Center,
                         maxLines = if (overviewExpanded) 12 else 3,
                         overflow = TextOverflow.Ellipsis,
@@ -228,11 +223,12 @@ fun SeriesDetailScreen(
     onReIdentifyAi: (Long, String?) -> Unit,
     onClearAiState: () -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     if (seriesWithItems == null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ObsidianBg),
+                .background(foxColors.backdropBase),
             contentAlignment = Alignment.Center
         ) {
             CircularProgressIndicator(color = NetflixCrimson)
@@ -287,7 +283,7 @@ fun SeriesDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg),
+            .background(foxColors.backdropBase),
         contentPadding = PaddingValues(bottom = 80.dp)
     ) {
         item {
@@ -341,7 +337,7 @@ fun SeriesDetailScreen(
                     Text(
                         text = "$synopsisPrefix$overviewBody",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = foxColors.textPrimary.copy(alpha = 0.88f),
                         textAlign = TextAlign.Center,
                         maxLines = if (overviewExpanded) 12 else 3,
                         overflow = TextOverflow.Ellipsis,
@@ -386,12 +382,12 @@ fun SeriesDetailScreen(
                             Text(
                                 text = if (selectedSeason == 0) "Specials" else "Season $selectedSeason",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = Color.White
+                                color = foxColors.textPrimary
                             )
                             Icon(
                                 imageVector = Icons.Filled.KeyboardArrowDown,
                                 contentDescription = "Select season",
-                                tint = Color.White,
+                                tint = foxColors.textPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -399,14 +395,14 @@ fun SeriesDetailScreen(
                         DropdownMenu(
                             expanded = showSeasonMenu,
                             onDismissRequest = { showSeasonMenu = false },
-                            containerColor = ObsidianElevated
+                            containerColor = foxColors.dialogSurface
                         ) {
                             seasons.forEach { sNum ->
                                 DropdownMenuItem(
                                     text = {
                                         Text(
                                             text = if (sNum == 0) "Specials" else "Season $sNum",
-                                            color = if (sNum == selectedSeason) FoxAmber else Color.White
+                                            color = if (sNum == selectedSeason) foxColors.accentCoral else foxColors.textPrimary
                                         )
                                     },
                                     onClick = {
@@ -430,12 +426,12 @@ fun SeriesDetailScreen(
                         Text(
                             text = "View All",
                             style = MaterialTheme.typography.labelLarge,
-                            color = TextSecondary
+                            color = foxColors.textSecondary
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = "View all episodes",
-                            tint = TextSecondary,
+                            tint = foxColors.textSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -474,10 +470,10 @@ fun SeriesDetailScreen(
                                 .fillMaxWidth()
                                 .aspectRatio(16f / 9f),
                             shape = RoundedCornerShape(10.dp),
-                            color = ObsidianElevated,
+                            color = foxColors.cardSurface,
                             border = BorderStroke(
                                 width = if (isSelected) 2.dp else 0.8.dp,
-                                color = if (isSelected) Color.White else BorderHairline
+                                color = if (isSelected) NetflixCrimson else foxColors.divider
                             )
                         ) {
                             Box(modifier = Modifier.fillMaxSize()) {
@@ -570,7 +566,7 @@ fun SeriesDetailScreen(
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
-                            color = Color.White,
+                            color = foxColors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -583,7 +579,7 @@ fun SeriesDetailScreen(
     if (showAllEpisodesSheet) {
         ModalBottomSheet(
             onDismissRequest = { showAllEpisodesSheet = false },
-            containerColor = ObsidianElevated
+            containerColor = foxColors.dialogSurface
         ) {
             Column(
                 modifier = Modifier
@@ -594,7 +590,7 @@ fun SeriesDetailScreen(
                 Text(
                     text = if (selectedSeason == 0) "Specials" else "Season $selectedSeason Episodes",
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White
+                    color = foxColors.textPrimary
                 )
                 seasonEpisodes.forEach { ep ->
                     val epNum = ep.item.episodeStart ?: 1
@@ -607,8 +603,8 @@ fun SeriesDetailScreen(
                                 onPlayEpisode(ep.item.id, ep.primaryFile?.sourcePath)
                             },
                         shape = RoundedCornerShape(10.dp),
-                        color = ObsidianSurface,
-                        border = BorderStroke(0.8.dp, BorderHairline)
+                        color = foxColors.cardSurface,
+                        border = BorderStroke(0.8.dp, foxColors.divider)
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
@@ -618,13 +614,13 @@ fun SeriesDetailScreen(
                             Text(
                                 text = "E%02d".format(epNum),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = FoxAmber
+                                color = foxColors.accentCoral
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = ep.item.episodeTitle ?: ep.primaryFile?.fileName ?: "Episode $epNum",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White,
+                                    color = foxColors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -634,10 +630,10 @@ fun SeriesDetailScreen(
                                         ep.primaryFile?.fileSizeBytes?.let { formatBytes(it) }
                                     ).joinToString(" • "),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
+                                    color = foxColors.textSecondary
                                 )
                             }
-                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play", tint = Color.White)
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play", tint = foxColors.textPrimary)
                         }
                     }
                 }
@@ -673,6 +669,7 @@ private fun CinematicDetailHero(
     onBack: () -> Unit,
     onMoreClick: () -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -694,15 +691,15 @@ private fun CinematicDetailHero(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to ObsidianBg.copy(alpha = 0.55f),
-                        0.45f to Color.Transparent,
-                        0.76f to ObsidianBg.copy(alpha = 0.85f),
-                        1.0f to ObsidianBg
+                        0.0f to ObsidianBg.copy(alpha = 0.42f),
+                        0.40f to Color.Transparent,
+                        0.74f to foxColors.backdropBase.copy(alpha = 0.88f),
+                        1.0f to foxColors.backdropBase
                     )
                 )
         )
 
-        // Top Floating < and ... Frosted Glass Controls
+        // Top Floating < and ... Frosted Glass Controls (dark tint over poster top vignette)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -717,6 +714,7 @@ private fun CinematicDetailHero(
                 onClick = onBack,
                 visualSize = 44.dp,
                 iconSize = 26.dp,
+                tint = if (foxColors.isDark) Color.White else foxColors.textPrimary,
                 testTagName = "detail_back_button"
             )
 
@@ -726,6 +724,7 @@ private fun CinematicDetailHero(
                 onClick = onMoreClick,
                 visualSize = 44.dp,
                 iconSize = 24.dp,
+                tint = if (foxColors.isDark) Color.White else foxColors.textPrimary,
                 testTagName = "detail_more_button"
             )
         }
@@ -742,7 +741,7 @@ private fun CinematicDetailHero(
             Text(
                 text = title.uppercase(),
                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 44.sp, lineHeight = 46.sp),
-                color = Color.White,
+                color = foxColors.textPrimary,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -758,27 +757,27 @@ private fun CinematicDetailHero(
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = null,
-                            tint = FoxAmber,
+                            tint = foxColors.accentCoral,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(3.dp))
                         Text(
                             text = String.format(Locale.US, "%.1f", rating),
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White
+                            color = foxColors.textPrimary
                         )
                     }
                     MetaPipe()
                 }
                 if (year != null) {
-                    Text(year.toString(), style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    Text(year.toString(), style = MaterialTheme.typography.labelMedium, color = foxColors.textPrimary)
                     MetaPipe()
                 }
                 if (!genres.isNullOrBlank()) {
                     Text(
                         text = genres.split(",").take(2).joinToString(",") { it.trim() },
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
+                        color = foxColors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -787,12 +786,12 @@ private fun CinematicDetailHero(
                 Surface(
                     shape = RoundedCornerShape(4.dp),
                     color = Color.Transparent,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.7f))
+                    border = BorderStroke(1.dp, foxColors.textPrimary.copy(alpha = 0.65f))
                 ) {
                     Text(
                         text = typeBadge,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = foxColors.textPrimary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
@@ -803,7 +802,7 @@ private fun CinematicDetailHero(
                 Text(
                     text = subMetaItems.joinToString("  |  "),
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
+                    color = foxColors.textSecondary,
                     textAlign = TextAlign.Center
                 )
             }
@@ -813,7 +812,7 @@ private fun CinematicDetailHero(
 
 @Composable
 private fun MetaPipe() {
-    Text("|", style = MaterialTheme.typography.labelSmall, color = TextSecondary.copy(alpha = 0.6f))
+    Text("|", style = MaterialTheme.typography.labelSmall, color = FoxTheme.colors.textSecondary.copy(alpha = 0.6f))
 }
 
 @Composable
@@ -823,12 +822,15 @@ private fun ResumeProgressPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val foxColors = FoxTheme.colors
     val hasResume = resumePositionMs > 5_000L
     val fillFraction = when {
         !hasResume -> 1f
         durationMs > 0L -> (resumePositionMs.toFloat() / durationMs.toFloat()).coerceIn(0.12f, 0.96f)
         else -> 0.85f
     }
+    val pillFill = if (foxColors.isDark) Color.White else foxColors.textPrimary
+    val pillText = if (foxColors.isDark) ObsidianBg else Color.White
 
     Surface(
         modifier = modifier
@@ -837,14 +839,14 @@ private fun ResumeProgressPillButton(
             .clip(RoundedCornerShape(50))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(50),
-        color = Color.White.copy(alpha = 0.30f)
+        color = pillFill.copy(alpha = 0.25f)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fillFraction)
                     .fillMaxHeight()
-                    .background(Color.White.copy(alpha = 0.95f))
+                    .background(pillFill.copy(alpha = 0.95f))
             )
 
             Row(
@@ -855,20 +857,20 @@ private fun ResumeProgressPillButton(
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    tint = ObsidianBg,
+                    tint = pillText,
                     modifier = Modifier.size(22.dp)
                 )
                 Column(horizontalAlignment = Alignment.Start) {
                     Text(
                         text = if (hasResume) "Resume" else "Play",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ObsidianBg
+                        color = pillText
                     )
                     if (hasResume) {
                         Text(
                             text = "Last: ${formatWatchTime(resumePositionMs)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ObsidianBg.copy(alpha = 0.78f)
+                            color = pillText.copy(alpha = 0.78f)
                         )
                     }
                 }
@@ -885,6 +887,7 @@ private fun ActionIconRow(
     onToggleWatchlist: () -> Unit,
     onAiMatch: () -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -900,10 +903,10 @@ private fun ActionIconRow(
                 onClick = onToggleFavorite,
                 visualSize = 48.dp,
                 iconSize = 23.dp,
-                tint = if (isFavorite) NetflixCrimson else Color.White,
+                tint = if (isFavorite) NetflixCrimson else foxColors.textPrimary,
                 testTagName = "detail_favorite_button"
             )
-            Text("Favorite", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text("Favorite", style = MaterialTheme.typography.labelSmall, color = foxColors.textSecondary)
         }
 
         Column(
@@ -916,10 +919,10 @@ private fun ActionIconRow(
                 onClick = onToggleWatchlist,
                 visualSize = 48.dp,
                 iconSize = 24.dp,
-                tint = if (isInWatchlist) FoxAmber else Color.White,
+                tint = if (isInWatchlist) foxColors.accentCoral else foxColors.textPrimary,
                 testTagName = "detail_watchlist_button"
             )
-            Text("My List", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text("My List", style = MaterialTheme.typography.labelSmall, color = foxColors.textSecondary)
         }
 
         Column(
@@ -932,10 +935,10 @@ private fun ActionIconRow(
                 onClick = onAiMatch,
                 visualSize = 48.dp,
                 iconSize = 23.dp,
-                tint = AiSparkEmerald,
+                tint = foxColors.accentEmerald,
                 testTagName = "detail_ai_identify_button"
             )
-            Text("AI Match", style = MaterialTheme.typography.labelSmall, color = AiSparkEmerald)
+            Text("AI Match", style = MaterialTheme.typography.labelSmall, color = foxColors.accentEmerald)
         }
     }
 }
@@ -946,6 +949,7 @@ private fun RatingAndBadgeStrip(
     isAiRecognized: Boolean,
     qualityTags: List<String>
 ) {
+    val foxColors = FoxTheme.colors
     if (rating == null && !isAiRecognized && qualityTags.isEmpty()) return
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -966,7 +970,7 @@ private fun RatingAndBadgeStrip(
             Text(
                 text = String.format(Locale.US, "%.1f", rating),
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White
+                color = foxColors.textPrimary
             )
         }
         if (isAiRecognized) {
@@ -983,6 +987,7 @@ private fun SourcePillRow(
     files: List<MediaFileEntity>,
     onSelectSource: (MediaFileEntity) -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -991,7 +996,7 @@ private fun SourcePillRow(
         Text(
             text = "Source:",
             style = MaterialTheme.typography.titleMedium,
-            color = Color.White
+            color = foxColors.textPrimary
         )
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1011,15 +1016,15 @@ private fun SourcePillRow(
                         .clickable { onSelectSource(file) }
                         .testTag("source_pill_${file.id}"),
                     shape = RoundedCornerShape(50),
-                    tintColor = if (file.isPrimary) Color(0xAD323646) else Color(0x7A1C1F2B),
-                    accentGlow = if (file.isPrimary) FoxAmber else Color.White,
-                    highlightAlpha = if (file.isPrimary) 0.45f else 0.16f,
+                    tintColor = if (file.isPrimary) foxColors.glassTint else foxColors.cardSurface.copy(alpha = 0.72f),
+                    accentGlow = if (file.isPrimary) foxColors.accentCoral else foxColors.glassRimStart,
+                    highlightAlpha = if (file.isPrimary) 0.45f else 0.18f,
                     blurRadius = 14.dp
                 ) {
                     Text(
                         text = pillLabel.ifBlank { file.fileName },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (file.isPrimary) Color.White else TextSecondary,
+                        color = if (file.isPrimary) foxColors.textPrimary else foxColors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
@@ -1035,11 +1040,12 @@ private fun AiIdentifyStatusCard(
     aiState: IdentifyUiState,
     onDismiss: () -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     if (aiState is IdentifyUiState.Idle) return
     FluidGlassCard(
         shape = RoundedCornerShape(14.dp),
-        tintColor = if (aiState is IdentifyUiState.Error) Color(0x9930181D) else Color(0x99122720),
-        accentGlow = if (aiState is IdentifyUiState.Error) NetflixCrimson else AiSparkEmerald,
+        tintColor = if (aiState is IdentifyUiState.Error) NetflixCrimson.copy(alpha = 0.16f) else foxColors.accentEmerald.copy(alpha = 0.16f),
+        accentGlow = if (aiState is IdentifyUiState.Error) NetflixCrimson else foxColors.accentEmerald,
         highlightAlpha = 0.34f
     ) {
         Row(
@@ -1052,17 +1058,17 @@ private fun AiIdentifyStatusCard(
             when (aiState) {
                 is IdentifyUiState.Identifying -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = AiSparkEmerald)
-                        Text("Identifying with Gemini AI…", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = foxColors.accentEmerald)
+                        Text("Identifying with Gemini AI…", style = MaterialTheme.typography.bodyMedium, color = foxColors.textPrimary)
                     }
                 }
                 is IdentifyUiState.Success -> {
-                    Text("Matched: ${aiState.resolvedTitle}", style = MaterialTheme.typography.bodyMedium, color = AiSparkEmerald)
-                    TextButton(onClick = onDismiss) { Text("OK", color = TextSecondary) }
+                    Text("Matched: ${aiState.resolvedTitle}", style = MaterialTheme.typography.bodyMedium, color = foxColors.accentEmerald)
+                    TextButton(onClick = onDismiss) { Text("OK", color = foxColors.textSecondary) }
                 }
                 is IdentifyUiState.Error -> {
                     Text(aiState.message, style = MaterialTheme.typography.bodyMedium, color = NetflixCrimson, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text("Dismiss", color = TextSecondary) }
+                    TextButton(onClick = onDismiss) { Text("Dismiss", color = foxColors.textSecondary) }
                 }
                 IdentifyUiState.Idle -> Unit
             }
@@ -1076,11 +1082,12 @@ private fun AiHintDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     var hint by remember { mutableStateOf(initialHint) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = ObsidianElevated,
-        title = { Text("AI Re-Identify Title", color = Color.White) },
+        containerColor = foxColors.dialogSurface,
+        title = { Text("AI Re-Identify Title", color = foxColors.textPrimary) },
         text = {
             OutlinedTextField(
                 value = hint,
@@ -1093,13 +1100,13 @@ private fun AiHintDialog(
         confirmButton = {
             Button(
                 onClick = { onConfirm(hint) },
-                colors = ButtonDefaults.buttonColors(containerColor = NetflixCrimson)
+                colors = ButtonDefaults.buttonColors(containerColor = NetflixCrimson, contentColor = Color.White)
             ) {
                 Text("Run AI Match")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
+            TextButton(onClick = onDismiss) { Text("Cancel", color = foxColors.textSecondary) }
         }
     )
 }

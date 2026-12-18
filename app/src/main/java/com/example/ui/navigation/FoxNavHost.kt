@@ -71,9 +71,8 @@ import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SeriesDetailScreen
 import com.example.ui.screens.ServersScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.DetailViewModel
 import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.PlayerViewModel
@@ -129,7 +128,8 @@ fun FoxNavHost() {
         Box(modifier = Modifier.fillMaxSize()) {
             Row(modifier = Modifier.fillMaxSize()) {
                 if (isTopLevel && useRail) {
-                    NavigationRail(containerColor = ObsidianSurface) {
+                    val foxColors = FoxTheme.colors
+                    NavigationRail(containerColor = foxColors.cardSurface) {
                         TOP_TABS.forEach { tab ->
                             val selected = currentDest?.hasRoute(tab.route::class) == true
                             NavigationRailItem(
@@ -152,10 +152,10 @@ fun FoxNavHost() {
                                 label = { Text(tab.label) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = Color.White,
-                                    selectedTextColor = Color.White,
+                                    selectedTextColor = foxColors.textPrimary,
                                     indicatorColor = NetflixCrimson,
-                                    unselectedIconColor = TextSecondary,
-                                    unselectedTextColor = TextSecondary
+                                    unselectedIconColor = foxColors.textSecondary,
+                                    unselectedTextColor = foxColors.textSecondary
                                 ),
                                 modifier = Modifier.testTag(tab.testTag)
                             )
@@ -277,6 +277,7 @@ fun FoxNavHost() {
                             servers = servers,
                             duplicateCount = homeUiState.duplicateItems.size,
                             statusMessage = statusMsg,
+                            onThemeModeChange = settingsVm::setThemeMode,
                             onDuplicateModeChange = settingsVm::setDuplicateMode,
                             onSaveTmdbKey = settingsVm::saveTmdbApiKey,
                             onToggleAiRecognition = settingsVm::setAiRecognitionEnabled,
@@ -431,16 +432,17 @@ private fun FloatingPillBottomBar(
     onSelectTab: (TopTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val foxColors = FoxTheme.colors
     FluidGlassCard(
         modifier = modifier
             .widthIn(max = 420.dp)
             .fillMaxWidth()
             .height(66.dp),
         shape = RoundedCornerShape(33.dp),
-        tintColor = Color(0xBD1D1F28),
-        highlightAlpha = 0.30f,
+        tintColor = foxColors.navDockTint,
+        highlightAlpha = if (foxColors.isDark) 0.30f else 0.94f,
         blurRadius = 22.dp,
-        elevation = 16.dp
+        elevation = if (foxColors.isDark) 16.dp else 10.dp
     ) {
         Row(
             modifier = Modifier
@@ -452,11 +454,15 @@ private fun FloatingPillBottomBar(
             TOP_TABS.forEach { tab ->
                 val selected = currentDest?.hasRoute(tab.route::class) == true
                 val tint by animateColorAsState(
-                    targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.56f),
+                    targetValue = when {
+                        selected && foxColors.isDark -> Color.White
+                        selected -> NetflixCrimson
+                        else -> foxColors.textSecondary
+                    },
                     label = "tab_tint"
                 )
                 val pillBg by animateColorAsState(
-                    targetValue = if (selected) Color.White.copy(alpha = 0.13f) else Color.Transparent,
+                    targetValue = if (selected) foxColors.navPillActiveBg else Color.Transparent,
                     label = "tab_pill_bg"
                 )
 

@@ -80,13 +80,9 @@ import com.example.ui.components.FoxPlayLogoMark
 import com.example.ui.components.FoxWordmark
 import com.example.ui.components.PosterCard
 import com.example.ui.theme.AiSparkEmerald
-import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.FoxAmber
+import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.HomeUiState
 import com.example.ui.viewmodel.IdentifyUiState
 
@@ -131,10 +127,12 @@ fun HomeScreen(
 
     val showVersionPill = uiState.settings.duplicateMode == DuplicateDisplayMode.CLEAN_PILL
 
+    val foxColors = FoxTheme.colors
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(foxColors.backdropBase)
     ) {
         // Blurry ambient background behind both Setup & Populated Home screens
         AmbientBlurryBackdrop(posterUrl = ambientPosterUrl)
@@ -180,16 +178,16 @@ fun HomeScreen(
         }
     }
 
-    // Centered Frosted Media Server Menu (Screenshot 3 style)
+    // Centered Frosted Media Server Menu
     if (showServerTypeMenu) {
         Dialog(onDismissRequest = { showServerTypeMenu = false }) {
             FluidGlassCard(
                 modifier = Modifier.widthIn(min = 240.dp, max = 300.dp),
                 shape = RoundedCornerShape(20.dp),
-                tintColor = Color(0xCE232530),
-                highlightAlpha = 0.30f,
+                tintColor = foxColors.glassTintElevated,
+                highlightAlpha = if (foxColors.isDark) 0.30f else 0.94f,
                 blurRadius = 22.dp,
-                elevation = 18.dp
+                elevation = if (foxColors.isDark) 18.dp else 10.dp
             ) {
                 Column {
                     MediaServerType.entries.forEachIndexed { idx, type ->
@@ -208,11 +206,11 @@ fun HomeScreen(
                             Text(
                                 text = type.displayName,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White
+                                color = foxColors.textPrimary
                             )
                         }
                         if (idx < MediaServerType.entries.lastIndex) {
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                            HorizontalDivider(color = foxColors.divider)
                         }
                     }
                 }
@@ -238,12 +236,12 @@ fun HomeScreen(
     identifyDialogItem?.let { target ->
         AlertDialog(
             onDismissRequest = { identifyDialogItem = null },
-            containerColor = ObsidianElevated,
+            containerColor = foxColors.dialogSurface,
             title = {
                 Text(
                     text = "AI Identify Video",
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White
+                    color = foxColors.textPrimary
                 )
             },
             text = {
@@ -251,7 +249,7 @@ fun HomeScreen(
                     Text(
                         text = "File: ${target.primaryFile?.fileName ?: target.item.displayTitle}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
+                        color = foxColors.textSecondary
                     )
                     OutlinedTextField(
                         value = manualHintText,
@@ -271,12 +269,12 @@ fun HomeScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NetflixCrimson)
                 ) {
-                    Text("Recognize with AI")
+                    Text("Recognize with AI", color = Color.White)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { identifyDialogItem = null }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = foxColors.textSecondary)
                 }
             }
         )
@@ -297,6 +295,7 @@ private fun SetupEmptyHomeContent(
     onAddFolderClick: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val foxColors = FoxTheme.colors
 
     Box(
         modifier = Modifier
@@ -337,14 +336,14 @@ private fun SetupEmptyHomeContent(
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        containerColor = ObsidianElevated
+                        containerColor = foxColors.dialogSurface
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Scan Local Folder", color = Color.White) },
+                            text = { Text("Scan Local Folder", color = foxColors.textPrimary) },
                             onClick = { showMenu = false; onAddFolderClick() }
                         )
                         DropdownMenuItem(
-                            text = { Text("Storage Cleanup", color = Color.White) },
+                            text = { Text("Storage Cleanup", color = foxColors.textPrimary) },
                             onClick = { showMenu = false; onOpenCleanup() }
                         )
                     }
@@ -352,7 +351,7 @@ private fun SetupEmptyHomeContent(
             }
         }
 
-        // Centered Welcome Hero + 3 Frosted Action Pills (Screenshot 1)
+        // Centered Welcome Hero + 3 Frosted Action Pills
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -361,7 +360,7 @@ private fun SetupEmptyHomeContent(
                 .padding(bottom = 52.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            FoxPlayLogoMark(size = 86.dp, isCircular = false)
+            FoxPlayLogoMark(size = 90.dp, isCircular = false)
 
             Spacer(Modifier.height(22.dp))
 
@@ -372,7 +371,7 @@ private fun SetupEmptyHomeContent(
                 Text(
                     text = "Welcome to  ",
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    color = foxColors.textPrimary
                 )
                 FoxWordmark(showBadge = false, fontScale = 1.2f)
             }
@@ -382,7 +381,7 @@ private fun SetupEmptyHomeContent(
             Text(
                 text = "Media center is empty, please add file source or media server and enjoy.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.65f),
+                color = foxColors.textSecondary,
                 textAlign = TextAlign.Center,
                 lineHeight = 20.sp
             )
@@ -502,8 +501,9 @@ private fun PopulatedBlurryHomeContent(
         contentPadding = PaddingValues(bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // Clean Top Floating Bar (Screenshot 2: [FoxPlay Logo + Files] ... [Search] [...])
+        // Clean Top Floating Bar ([FoxPlay Logo + Files] ... [Search] [...])
         item {
+            val foxColors = FoxTheme.colors
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -518,8 +518,7 @@ private fun PopulatedBlurryHomeContent(
                         .clickable(onClick = onOpenFiles)
                         .testTag("home_files_pill"),
                     shape = RoundedCornerShape(50),
-                    tintColor = Color(0x96272935),
-                    highlightAlpha = 0.28f
+                    tintColor = foxColors.glassTintElevated
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 5.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
@@ -530,7 +529,7 @@ private fun PopulatedBlurryHomeContent(
                         Text(
                             text = "Files",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White
+                            color = foxColors.textPrimary
                         )
                     }
                 }
@@ -552,18 +551,18 @@ private fun PopulatedBlurryHomeContent(
                         DropdownMenu(
                             expanded = showMoreMenu,
                             onDismissRequest = { onShowMoreMenu(false) },
-                            containerColor = ObsidianElevated
+                            containerColor = foxColors.dialogSurface
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Add Storage / Server", color = Color.White) },
+                                text = { Text("Add Storage / Server", color = foxColors.textPrimary) },
                                 onClick = { onShowMoreMenu(false); onOpenAddStorage() }
                             )
                             DropdownMenuItem(
-                                text = { Text("Rescan All Folders", color = Color.White) },
+                                text = { Text("Rescan All Folders", color = foxColors.textPrimary) },
                                 onClick = { onShowMoreMenu(false); onRescanClick() }
                             )
                             DropdownMenuItem(
-                                text = { Text("Storage Cleanup", color = Color.White) },
+                                text = { Text("Storage Cleanup", color = foxColors.textPrimary) },
                                 onClick = { onShowMoreMenu(false); onOpenCleanup() }
                             )
                         }
@@ -806,14 +805,13 @@ private fun PopulatedBlurryHomeContent(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(genresList, key = { it }) { genre ->
+                        val foxColors = FoxTheme.colors
                         FluidGlassCard(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onOpenSearch(genre) },
-                            shape = RoundedCornerShape(14.dp),
-                            tintColor = Color(0x9E262834),
-                            highlightAlpha = 0.24f
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
@@ -823,12 +821,12 @@ private fun PopulatedBlurryHomeContent(
                                 Text(
                                     text = genre,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White
+                                    color = foxColors.textPrimary
                                 )
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                     contentDescription = null,
-                                    tint = TextSecondary,
+                                    tint = foxColors.textSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -841,14 +839,13 @@ private fun PopulatedBlurryHomeContent(
         // Collapsible Unsorted / Needs Review Shelf (Stage 06 Safe Fallback)
         if (uiState.unsortedItems.isNotEmpty()) {
             item {
+                val foxColors = FoxTheme.colors
                 FluidGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
                     shape = RoundedCornerShape(16.dp),
-                    tintColor = Color(0xB31E202A),
-                    accentGlow = FoxAmber,
-                    highlightAlpha = 0.24f
+                    accentGlow = foxColors.accentCoral
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(
@@ -863,18 +860,18 @@ private fun PopulatedBlurryHomeContent(
                                 Text(
                                     text = "${stringResource(R.string.section_unsorted)} (${uiState.unsortedItems.size})",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = FoxAmber
+                                    color = foxColors.accentCoral
                                 )
                                 Text(
                                     text = "Clips safely isolated from series matching",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
+                                    color = foxColors.textSecondary
                                 )
                             }
                             Icon(
                                 imageVector = if (unsortedExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                 contentDescription = "Toggle unsorted shelf",
-                                tint = Color.White
+                                tint = foxColors.textPrimary
                             )
                         }
 
@@ -887,7 +884,7 @@ private fun PopulatedBlurryHomeContent(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(ObsidianElevated, RoundedCornerShape(8.dp))
+                                            .background(foxColors.cardSurface.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
                                             .padding(10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
@@ -896,14 +893,14 @@ private fun PopulatedBlurryHomeContent(
                                             Text(
                                                 text = unsorted.primaryFile?.fileName ?: unsorted.item.displayTitle,
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                                color = Color.White,
+                                                color = foxColors.textPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = unsorted.primaryFile?.displayPath ?: "",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = TextSecondary,
+                                                color = foxColors.textSecondary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -916,11 +913,11 @@ private fun PopulatedBlurryHomeContent(
                                                 Icon(
                                                     imageVector = Icons.Filled.AutoAwesome,
                                                     contentDescription = null,
-                                                    tint = AiSparkEmerald,
+                                                    tint = foxColors.accentEmerald,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("AI", color = AiSparkEmerald)
+                                                Text("AI", color = foxColors.accentEmerald)
                                             }
                                             IconButton(
                                                 onClick = { onPlayMediaItem(unsorted.item.id) },
@@ -929,7 +926,7 @@ private fun PopulatedBlurryHomeContent(
                                                 Icon(
                                                     imageVector = Icons.Filled.PlayArrow,
                                                     contentDescription = "Play clip",
-                                                    tint = Color.White
+                                                    tint = foxColors.textPrimary
                                                 )
                                             }
                                         }
@@ -963,6 +960,7 @@ private fun CleanSectionHeader(
     count: Int,
     onAllClick: () -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -973,7 +971,7 @@ private fun CleanSectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            color = Color.White
+            color = foxColors.textPrimary
         )
         Row(
             modifier = Modifier
@@ -987,12 +985,12 @@ private fun CleanSectionHeader(
             Text(
                 text = "All · $count",
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.85f)
+                color = foxColors.textSecondary
             )
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = "View all $title",
-                tint = Color.White.copy(alpha = 0.85f),
+                tint = foxColors.textSecondary,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -1005,12 +1003,11 @@ private fun ScanBannerCard(
     scanProgress: ScanProgress?,
     onDismiss: () -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     FluidGlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        tintColor = Color(0xBA20222C),
-        accentGlow = if (isScanning) NetflixCrimson else AiSparkEmerald,
-        highlightAlpha = 0.28f
+        accentGlow = if (isScanning) NetflixCrimson else foxColors.accentEmerald
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1029,19 +1026,19 @@ private fun ScanBannerCard(
                     if (isScanning) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = NetflixCrimson)
                     } else {
-                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = AiSparkEmerald, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = foxColors.accentEmerald, modifier = Modifier.size(16.dp))
                     }
                     Text(
                         text = scanProgress?.stageLabel ?: "Scanning library…",
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White,
+                        color = foxColors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (!isScanning) {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Dismiss status", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Close, contentDescription = "Dismiss status", tint = foxColors.textSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -1050,15 +1047,15 @@ private fun ScanBannerCard(
                     progress = { scanProgress.processedCount.toFloat() / scanProgress.totalCount.toFloat() },
                     modifier = Modifier.fillMaxWidth(),
                     color = NetflixCrimson,
-                    trackColor = ObsidianSurface
+                    trackColor = foxColors.divider
                 )
             } else if (isScanning) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = NetflixCrimson, trackColor = ObsidianSurface)
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = NetflixCrimson, trackColor = foxColors.divider)
             }
             if (!scanProgress?.aiWarning.isNullOrBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = FoxAmber, modifier = Modifier.size(14.dp))
-                    Text(text = scanProgress?.aiWarning.orEmpty(), style = MaterialTheme.typography.labelSmall, color = FoxAmber)
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = foxColors.accentCoral, modifier = Modifier.size(14.dp))
+                    Text(text = scanProgress?.aiWarning.orEmpty(), style = MaterialTheme.typography.labelSmall, color = foxColors.accentCoral)
                 }
             }
         }
@@ -1070,18 +1067,19 @@ private fun AiIdentifyBanner(
     identifyState: IdentifyUiState,
     onClear: () -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         shape = RoundedCornerShape(10.dp),
-        color = ObsidianElevated,
+        color = foxColors.dialogSurface,
         border = BorderStroke(
             0.8.dp,
             when (identifyState) {
                 is IdentifyUiState.Error -> NetflixCrimson
-                is IdentifyUiState.Success -> AiSparkEmerald
-                else -> FoxAmber
+                is IdentifyUiState.Success -> foxColors.accentEmerald
+                else -> foxColors.accentCoral
             }
         )
     ) {
@@ -1095,25 +1093,25 @@ private fun AiIdentifyBanner(
             when (identifyState) {
                 is IdentifyUiState.Identifying -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = AiSparkEmerald)
-                        Text("Gemini AI is recognizing title & fetching poster…", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = foxColors.accentEmerald)
+                        Text("Gemini AI is recognizing title & fetching poster…", style = MaterialTheme.typography.bodyMedium, color = foxColors.textPrimary)
                     }
                 }
                 is IdentifyUiState.Success -> {
                     Text(
                         text = "Identified: ${identifyState.resolvedTitle}",
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = AiSparkEmerald,
+                        color = foxColors.accentEmerald,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onClear) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = TextSecondary)
+                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = foxColors.textSecondary)
                     }
                 }
                 is IdentifyUiState.Error -> {
                     Text(identifyState.message, style = MaterialTheme.typography.bodyMedium, color = NetflixCrimson, modifier = Modifier.weight(1f))
                     IconButton(onClick = onClear) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = TextSecondary)
+                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = foxColors.textSecondary)
                     }
                 }
                 IdentifyUiState.Idle -> Unit

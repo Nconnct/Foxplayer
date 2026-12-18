@@ -37,13 +37,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
-import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.FoxAmber
+import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TextSecondary
 import kotlin.math.abs
 
 @Composable
@@ -61,6 +59,7 @@ fun PosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val foxColors = FoxTheme.colors
     Column(
         modifier = modifier
             .width(cardWidth)
@@ -73,10 +72,10 @@ fun PosterCard(
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f),
             shape = RoundedCornerShape(12.dp),
-            color = ObsidianElevated,
-            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
+            color = if (foxColors.isDark) ObsidianElevated else foxColors.cardSurface,
+            border = BorderStroke(0.75.dp, foxColors.divider),
             tonalElevation = 4.dp,
-            shadowElevation = 6.dp
+            shadowElevation = if (foxColors.isDark) 6.dp else 4.dp
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (!posterUrl.isNullOrBlank()) {
@@ -118,6 +117,7 @@ fun PosterCard(
                         } else {
                             Color.White
                         },
+                        onPosterOverlay = true,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(6.dp)
@@ -163,7 +163,7 @@ fun PosterCard(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White,
+            color = foxColors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp)
@@ -172,7 +172,7 @@ fun PosterCard(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                color = foxColors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 1.dp)
@@ -192,6 +192,7 @@ fun ContinueWatchingCard(
     onPlayClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val foxColors = FoxTheme.colors
     FluidGlassCard(
         modifier = modifier
             .width(198.dp)
@@ -199,8 +200,8 @@ fun ContinueWatchingCard(
             .clickable(onClick = onPlayClick)
             .testTag(testTag),
         shape = RoundedCornerShape(14.dp),
-        tintColor = Color(0xAD1A1C24),
-        highlightAlpha = 0.24f
+        tintColor = if (foxColors.isDark) Color(0xAD1A1C24) else foxColors.glassTintElevated,
+        highlightAlpha = if (foxColors.isDark) 0.24f else 0.92f
     ) {
         Column {
             Box(
@@ -269,14 +270,14 @@ fun ContinueWatchingCard(
                     .fillMaxWidth()
                     .height(3.dp),
                 color = NetflixCrimson,
-                trackColor = Color(0xFF2D2D3A)
+                trackColor = if (foxColors.isDark) Color(0xFF2D2D3A) else Color(0x28141824)
             )
 
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
+                    color = foxColors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -284,7 +285,7 @@ fun ContinueWatchingCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
+                        color = foxColors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

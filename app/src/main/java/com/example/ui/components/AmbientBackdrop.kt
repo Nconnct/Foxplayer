@@ -18,32 +18,36 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.ObsidianBg
 
 /**
- * Clean, softly blurred ambient cinema backdrop used across Home, Setup, Files, and Servers
- * so the library feels warm, atmospheric, and depth-layered like the reference screens.
+ * Clean, softly blurred ambient cinema backdrop used across Home, Setup, Files, Servers, Search,
+ * Cleanup, and Settings. Adapts smoothly between Obsidian Dark and Pearl Light themes.
  */
 @Composable
 fun AmbientBlurryBackdrop(
     posterUrl: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val foxColors = FoxTheme.colors
+    val isDark = foxColors.isDark
+
     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier
             .fillMaxSize()
-            .blur(58.dp)
-            .alpha(0.55f)
+            .blur(60.dp)
+            .alpha(if (isDark) 0.55f else 0.22f)
     } else {
         Modifier
             .fillMaxSize()
-            .alpha(0.24f)
+            .alpha(if (isDark) 0.24f else 0.11f)
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0E0E12))
+            .background(foxColors.backdropBase)
     ) {
         if (!posterUrl.isNullOrBlank()) {
             AsyncImage(
@@ -61,11 +65,14 @@ fun AmbientBlurryBackdrop(
             )
         }
 
-        // Soft diffused radial ambient cinema orbs (ensures rich blurry depth even on pre-Android 12)
+        // Soft diffused radial ambient cinema orbs
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x456A531E), Color.Transparent),
+                    colors = listOf(
+                        if (isDark) Color(0x456A531E) else Color(0x36FFD1B8),
+                        Color.Transparent
+                    ),
                     center = Offset(size.width * 0.25f, size.height * 0.28f),
                     radius = size.width * 0.78f
                 ),
@@ -74,7 +81,10 @@ fun AmbientBlurryBackdrop(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x40541418), Color.Transparent),
+                    colors = listOf(
+                        if (isDark) Color(0x40541418) else Color(0x28DCE6FF),
+                        Color.Transparent
+                    ),
                     center = Offset(size.width * 0.75f, size.height * 0.56f),
                     radius = size.width * 0.74f
                 ),
@@ -83,16 +93,24 @@ fun AmbientBlurryBackdrop(
             )
         }
 
-        // Smooth dark frosted scrim for crisp poster & text legibility
+        // Smooth frosted scrim for crisp poster & text legibility
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        0.0f to ObsidianBg.copy(alpha = 0.60f),
-                        0.45f to Color(0x9A121216),
-                        1.0f to ObsidianBg.copy(alpha = 0.90f)
-                    )
+                    if (isDark) {
+                        Brush.verticalGradient(
+                            0.0f to ObsidianBg.copy(alpha = 0.60f),
+                            0.45f to Color(0x9A121216),
+                            1.0f to ObsidianBg.copy(alpha = 0.90f)
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            0.0f to foxColors.backdropBase.copy(alpha = 0.68f),
+                            0.45f to Color(0xB8F5F7FC),
+                            1.0f to foxColors.backdropBase.copy(alpha = 0.92f)
+                        )
+                    }
                 )
         )
     }

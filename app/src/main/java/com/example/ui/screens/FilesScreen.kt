@@ -46,11 +46,9 @@ import com.example.ui.components.AmbientBlurryBackdrop
 import com.example.ui.components.FluidGlassCard
 import com.example.ui.components.FluidGlassCircleButton
 import com.example.ui.components.FoxPlayLogoMark
-import com.example.ui.theme.AiSparkEmerald
-import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.FoxAmber
+import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
-import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.HomeUiState
 
 @Composable
@@ -63,6 +61,7 @@ fun FilesScreen(
     onRemoveFolder: (String) -> Unit,
     onOpenCleanup: () -> Unit
 ) {
+    val foxColors = FoxTheme.colors
     val ambientPoster = uiState.series.firstOrNull()?.series?.posterUrl
         ?: uiState.movies.firstOrNull()?.item?.posterUrl
 
@@ -90,7 +89,7 @@ fun FilesScreen(
                     Text(
                         text = "Files & Sources",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White
+                        color = foxColors.textPrimary
                     )
                 }
 
@@ -129,16 +128,15 @@ fun FilesScreen(
                                 .clickable(onClick = onAddFolderClick)
                                 .testTag("files_add_folder_card"),
                             shape = RoundedCornerShape(16.dp),
-                            tintColor = Color(0xA6252732),
-                            accentGlow = FoxAmber
+                            accentGlow = foxColors.accentCoral
                         ) {
                             Row(
                                 modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Filled.CreateNewFolder, contentDescription = null, tint = FoxAmber)
-                                Text("Add Folder", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                Icon(Icons.Filled.CreateNewFolder, contentDescription = null, tint = foxColors.accentCoral)
+                                Text("Add Folder", style = MaterialTheme.typography.titleSmall, color = foxColors.textPrimary)
                             }
                         }
 
@@ -149,16 +147,15 @@ fun FilesScreen(
                                 .clickable(onClick = onPickVideosClick)
                                 .testTag("files_pick_videos_card"),
                             shape = RoundedCornerShape(16.dp),
-                            tintColor = Color(0xA6252732),
-                            accentGlow = Color(0xFF60A5FA)
+                            accentGlow = Color(0xFF3B82F6)
                         ) {
                             Row(
                                 modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Filled.VideoFile, contentDescription = null, tint = Color(0xFF60A5FA))
-                                Text("Pick Videos", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                Icon(Icons.Filled.VideoFile, contentDescription = null, tint = Color(0xFF3B82F6))
+                                Text("Pick Videos", style = MaterialTheme.typography.titleSmall, color = foxColors.textPrimary)
                             }
                         }
                     }
@@ -173,8 +170,7 @@ fun FilesScreen(
                             .clickable(onClick = onOpenCleanup)
                             .testTag("files_open_cleanup_card"),
                         shape = RoundedCornerShape(18.dp),
-                        tintColor = Color(0xAD21232E),
-                        accentGlow = AiSparkEmerald
+                        accentGlow = foxColors.accentEmerald
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -184,26 +180,26 @@ fun FilesScreen(
                             Icon(
                                 imageVector = Icons.Filled.CleaningServices,
                                 contentDescription = null,
-                                tint = AiSparkEmerald,
+                                tint = foxColors.accentEmerald,
                                 modifier = Modifier.size(26.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Storage Cleanup & Duplicates",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White
+                                    color = foxColors.textPrimary
                                 )
                                 Text(
                                     text = if (uiState.duplicateItems.isEmpty()) "No duplicate video copies detected"
                                     else "${uiState.duplicateItems.size} duplicate group${if (uiState.duplicateItems.size == 1) "" else "s"} ready to review",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (uiState.duplicateItems.isNotEmpty()) FoxAmber else TextSecondary
+                                    color = if (uiState.duplicateItems.isNotEmpty()) foxColors.accentCoral else foxColors.textSecondary
                                 )
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = "Open Cleanup",
-                                tint = TextSecondary
+                                tint = foxColors.textSecondary
                             )
                         }
                     }
@@ -213,7 +209,7 @@ fun FilesScreen(
                     Text(
                         text = "Connected Local Folders (${uiState.scanFolders.size})",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextSecondary,
+                        color = foxColors.textSecondary,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
@@ -222,20 +218,19 @@ fun FilesScreen(
                     item {
                         FluidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            tintColor = Color(0x9C20222B)
+                            shape = RoundedCornerShape(18.dp)
                         ) {
                             Column(
                                 modifier = Modifier.padding(24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Filled.Folder, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(34.dp))
-                                Text("No local folders linked yet", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                                Icon(Icons.Filled.Folder, contentDescription = null, tint = foxColors.textSecondary, modifier = Modifier.size(34.dp))
+                                Text("No local folders linked yet", style = MaterialTheme.typography.titleMedium, color = foxColors.textPrimary)
                                 Text(
                                     text = "Add a folder from Downloads, Movies, or SD Card to organize episodes & posters.",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
+                                    color = foxColors.textSecondary
                                 )
                             }
                         }
@@ -244,8 +239,7 @@ fun FilesScreen(
                     items(uiState.scanFolders, key = { it.uriString }) { folder ->
                         FluidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            tintColor = Color(0xAD21232C)
+                            shape = RoundedCornerShape(16.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -259,17 +253,17 @@ fun FilesScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Filled.Folder, contentDescription = null, tint = FoxAmber, modifier = Modifier.size(26.dp))
+                                    Icon(Icons.Filled.Folder, contentDescription = null, tint = foxColors.accentCoral, modifier = Modifier.size(26.dp))
                                     Column {
                                         Text(
                                             text = folder.displayName,
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = Color.White
+                                            color = foxColors.textPrimary
                                         )
                                         Text(
                                             text = "${folder.fileCount} videos scanned",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary
+                                            color = foxColors.textSecondary
                                         )
                                     }
                                 }

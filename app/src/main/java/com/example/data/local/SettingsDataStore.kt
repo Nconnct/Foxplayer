@@ -14,6 +14,12 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "foxplayer_settings")
 
+enum class AppThemeMode(val label: String, val description: String) {
+    SYSTEM("System", "Follow device Dark / Light mode"),
+    DARK("Dark", "Obsidian cinema & smoked glass"),
+    LIGHT("Light", "Pearl studio & bright frosted glass")
+}
+
 enum class DuplicateDisplayMode(val label: String, val description: String) {
     CLEAN_PILL("Clean Version Pill (2v)", "Collapse duplicates into one poster with a compact version pill"),
     STRICT_HIDE("Strict Silent Hide", "Show only the highest-scored primary file seamlessly"),
@@ -36,6 +42,7 @@ enum class SubtitleColorChoice(val label: String, val colorHex: Long) {
 }
 
 data class UserSettings(
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val duplicateMode: DuplicateDisplayMode = DuplicateDisplayMode.CLEAN_PILL,
     val tmdbApiKey: String = "",
     val aiRecognitionEnabled: Boolean = true,
@@ -57,6 +64,7 @@ data class UserSettings(
 class SettingsDataStore(private val context: Context) {
 
     private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val DUPLICATE_MODE = stringPreferencesKey("duplicate_mode")
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
         val AI_RECOGNITION_ENABLED = booleanPreferencesKey("ai_recognition_enabled")
@@ -77,6 +85,9 @@ class SettingsDataStore(private val context: Context) {
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
         UserSettings(
+            themeMode = prefs[Keys.THEME_MODE]
+                ?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
+                ?: AppThemeMode.SYSTEM,
             duplicateMode = prefs[Keys.DUPLICATE_MODE]
                 ?.let { runCatching { DuplicateDisplayMode.valueOf(it) }.getOrNull() }
                 ?: DuplicateDisplayMode.CLEAN_PILL,
@@ -100,6 +111,10 @@ class SettingsDataStore(private val context: Context) {
             favoriteKeys = prefs[Keys.FAVORITE_KEYS] ?: emptySet(),
             watchlistKeys = prefs[Keys.WATCHLIST_KEYS] ?: emptySet()
         )
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun toggleFavorite(key: String) {

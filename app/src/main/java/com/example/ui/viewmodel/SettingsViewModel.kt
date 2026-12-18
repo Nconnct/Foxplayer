@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
+import com.example.data.local.AppThemeMode
 import com.example.data.local.DuplicateDisplayMode
 import com.example.data.local.MediaServerEntity
 import com.example.data.local.ScanFolderEntity
@@ -42,6 +43,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch { settingsStore.setThemeMode(mode) }
+    }
 
     fun setDuplicateMode(mode: DuplicateDisplayMode) {
         viewModelScope.launch { settingsStore.setDuplicateMode(mode) }

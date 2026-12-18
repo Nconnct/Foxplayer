@@ -36,6 +36,7 @@ import com.example.R
 import com.example.ui.theme.AiSparkEmerald
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.FoxAmber
+import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
 import com.example.ui.theme.ObsidianGlass
 
@@ -43,18 +44,28 @@ import com.example.ui.theme.ObsidianGlass
 fun QualityBadgePill(
     label: String,
     accentColor: Color = Color.White,
+    onPosterOverlay: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val foxColors = FoxTheme.colors
+    val containerColor = if (onPosterOverlay || foxColors.isDark) ObsidianGlass else foxColors.glassTintElevated
+    val borderColor = if (onPosterOverlay || foxColors.isDark) BorderHairline else foxColors.divider
+    val resolvedAccent = if (!onPosterOverlay && !foxColors.isDark && accentColor == Color.White) {
+        foxColors.textPrimary
+    } else {
+        accentColor
+    }
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(4.dp),
-        color = ObsidianGlass,
-        border = BorderStroke(0.8.dp, BorderHairline)
+        color = containerColor,
+        border = BorderStroke(0.8.dp, borderColor)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = accentColor,
+            color = resolvedAccent,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         )
     }
@@ -69,7 +80,7 @@ fun VersionCountPill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        color = FoxAmber.copy(alpha = 0.92f)
+        color = FoxAmber.copy(alpha = 0.94f)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -95,11 +106,15 @@ fun VersionCountPill(
 fun AiMatchPill(
     modifier: Modifier = Modifier
 ) {
+    val foxColors = FoxTheme.colors
+    val bgColor = if (foxColors.isDark) Color(0xCC0D2318) else Color(0xE8E7F9EE)
+    val fgColor = if (foxColors.isDark) AiSparkEmerald else foxColors.accentEmerald
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        color = Color(0xCC0D2318),
-        border = BorderStroke(0.8.dp, AiSparkEmerald.copy(alpha = 0.55f))
+        color = bgColor,
+        border = BorderStroke(0.8.dp, fgColor.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -109,20 +124,21 @@ fun AiMatchPill(
             Icon(
                 imageVector = Icons.Filled.AutoAwesome,
                 contentDescription = "AI recognized",
-                tint = AiSparkEmerald,
+                tint = fgColor,
                 modifier = Modifier.size(10.dp)
             )
             Text(
                 text = "AI",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = AiSparkEmerald
+                color = fgColor
             )
         }
     }
 }
 
 /**
- * FoxPlayer icon mark with integrated Play button triangle badge.
+ * Updated FoxPlayer logo mark featuring the crimson 3D play triangle & origami fox,
+ * automatically switching between the dark glow emblem and light white emblem.
  */
 @Composable
 fun FoxPlayLogoMark(
@@ -130,7 +146,12 @@ fun FoxPlayLogoMark(
     isCircular: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val shape = if (isCircular) CircleShape else RoundedCornerShape(18.dp)
+    val foxColors = FoxTheme.colors
+    val shape = if (isCircular) CircleShape else RoundedCornerShape((size.value * 0.24f).dp)
+    val logoRes = if (foxColors.isDark) R.drawable.fox_logo_dark else R.drawable.fox_logo_light
+    val bgColor = if (foxColors.isDark) Color(0xFF09090B) else Color.White
+    val borderColor = if (foxColors.isDark) Color.White.copy(alpha = 0.18f) else Color(0x22141824)
+
     Box(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center
@@ -138,40 +159,18 @@ fun FoxPlayLogoMark(
         Surface(
             modifier = Modifier.fillMaxSize(),
             shape = shape,
-            color = Color(0xFF14151B),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-            shadowElevation = 6.dp
+            color = bgColor,
+            border = BorderStroke(1.dp, borderColor),
+            shadowElevation = if (foxColors.isDark) 6.dp else 4.dp
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_foxplayer_logo_1797542030179),
-                    contentDescription = "FoxPlayer logo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(shape)
-                )
-                // Crisp bottom-right crimson-amber Play button overlay on the logo
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding((size * 0.05f))
-                        .size((size * 0.40f).coerceAtLeast(15.dp)),
-                    shape = CircleShape,
-                    color = NetflixCrimson,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
-                    shadowElevation = 3.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size((size * 0.27f).coerceAtLeast(10.dp))
-                        )
-                    }
-                }
-            }
+            Image(
+                painter = painterResource(id = logoRes),
+                contentDescription = "FoxPlayer logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(shape)
+            )
         }
     }
 }
@@ -182,6 +181,7 @@ fun FoxWordmark(
     fontScale: Float = 1f,
     modifier: Modifier = Modifier
 ) {
+    val foxColors = FoxTheme.colors
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -214,7 +214,7 @@ fun FoxWordmark(
                     fontSize = MaterialTheme.typography.titleLarge.fontSize * fontScale,
                     letterSpacing = TextUnit(1.5f, TextUnitType.Sp)
                 ),
-                color = Color.White
+                color = foxColors.textPrimary
             )
             Box(
                 modifier = Modifier
@@ -240,7 +240,7 @@ fun FoxWordmark(
                     fontSize = MaterialTheme.typography.titleLarge.fontSize * fontScale,
                     letterSpacing = TextUnit(1.8f, TextUnitType.Sp)
                 ),
-                color = FoxAmber
+                color = foxColors.accentCoral
             )
         }
     }

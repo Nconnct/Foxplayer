@@ -60,14 +60,8 @@ import com.example.data.repository.ScanProgress
 import com.example.ui.components.AmbientBlurryBackdrop
 import com.example.ui.components.FluidGlassCard
 import com.example.ui.components.FluidGlassCircleButton
-import com.example.ui.theme.BorderHairline
-import com.example.ui.theme.FoxAmber
+import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun AddStorageScreen(
@@ -88,6 +82,7 @@ fun AddStorageScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientBlurryBackdrop()
 
+        val foxColors = FoxTheme.colors
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -109,7 +104,7 @@ fun AddStorageScreen(
                 Text(
                     text = "Add Storage",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = foxColors.textPrimary,
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
@@ -139,7 +134,7 @@ fun AddStorageScreen(
                             title = "Select Video Files",
                             subtitle = "All formats: MP4, MKV, AVI, MOV, FLV, TS, WMV, WebM & streams",
                             icon = Icons.Filled.VideoFile,
-                            iconTint = FoxAmber,
+                            iconTint = foxColors.accentCoral,
                             testTag = "storage_pick_videos",
                             onClick = {
                                 onPickVideosClick()
@@ -233,17 +228,18 @@ private fun StorageGroupSection(
     header: String,
     items: List<StorageRowSpec>
 ) {
+    val foxColors = FoxTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             text = header,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = TextSecondary,
+            color = foxColors.textSecondary,
             modifier = Modifier.padding(start = 6.dp)
         )
         FluidGlassCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            tintColor = Color(0xAD1F212B),
+            tintColor = foxColors.cardSurface.copy(alpha = 0.78f),
             highlightAlpha = 0.24f
         ) {
             Column {
@@ -275,19 +271,19 @@ private fun StorageGroupSection(
                             Text(
                                 text = row.title,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White
+                                color = foxColors.textPrimary
                             )
                             Text(
                                 text = row.subtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted
+                                color = foxColors.textMuted
                             )
                         }
                     }
                     if (idx < items.lastIndex) {
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 66.dp),
-                            color = BorderHairline.copy(alpha = 0.6f)
+                            color = foxColors.divider.copy(alpha = 0.6f)
                         )
                     }
                 }
@@ -320,21 +316,23 @@ fun MediaServerConnectDialog(
         serverType == MediaServerType.EMBY
     val needsSecret = serverType != MediaServerType.HTTP
 
+    val foxColors = FoxTheme.colors
+
     AlertDialog(
         onDismissRequest = { if (!isConnecting) onDismiss() },
-        containerColor = ObsidianElevated,
+        containerColor = foxColors.dialogSurface,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Filled.CloudQueue, contentDescription = null, tint = FoxAmber)
-                Text("Connect ${serverType.displayName}", color = Color.White)
+                Icon(Icons.Filled.CloudQueue, contentDescription = null, tint = foxColors.accentCoral)
+                Text("Connect ${serverType.displayName}", color = foxColors.textPrimary)
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(serverType.subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Text(serverType.subtitle, style = MaterialTheme.typography.labelSmall, color = foxColors.textSecondary)
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -347,7 +345,7 @@ fun MediaServerConnectDialog(
                     value = url,
                     onValueChange = { url = it; errorMsg = null },
                     label = { Text(if (serverType == MediaServerType.HTTP) "Stream URL" else "Server URL") },
-                    placeholder = { Text(serverType.defaultHintUrl, color = TextMuted) },
+                    placeholder = { Text(serverType.defaultHintUrl, color = foxColors.textMuted) },
                     singleLine = true,
                     colors = dialogFieldColors(),
                     modifier = Modifier.fillMaxWidth()
@@ -409,7 +407,7 @@ fun MediaServerConnectDialog(
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = NetflixCrimson)
+                colors = ButtonDefaults.buttonColors(containerColor = NetflixCrimson, contentColor = Color.White)
             ) {
                 if (isConnecting) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
@@ -420,7 +418,7 @@ fun MediaServerConnectDialog(
         },
         dismissButton = {
             TextButton(enabled = !isConnecting, onClick = onDismiss) {
-                Text("Cancel", color = TextSecondary)
+                Text("Cancel", color = foxColors.textSecondary)
             }
         }
     )
@@ -429,9 +427,9 @@ fun MediaServerConnectDialog(
 @Composable
 private fun dialogFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = NetflixCrimson,
-    unfocusedBorderColor = BorderHairline,
-    focusedTextColor = Color.White,
-    unfocusedTextColor = Color.White,
-    focusedLabelColor = FoxAmber,
-    unfocusedLabelColor = TextSecondary
+    unfocusedBorderColor = FoxTheme.colors.divider,
+    focusedTextColor = FoxTheme.colors.textPrimary,
+    unfocusedTextColor = FoxTheme.colors.textPrimary,
+    focusedLabelColor = FoxTheme.colors.accentCoral,
+    unfocusedLabelColor = FoxTheme.colors.textSecondary
 )

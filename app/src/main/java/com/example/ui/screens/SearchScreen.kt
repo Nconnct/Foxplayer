@@ -32,12 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.DuplicateDisplayMode
 import com.example.ui.components.PosterCard
-import com.example.ui.theme.BorderHairline
-import com.example.ui.theme.NetflixCrimson
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.FoxTheme
 import com.example.ui.viewmodel.HomeUiState
 
 import androidx.compose.foundation.layout.Row
@@ -79,6 +74,7 @@ fun SearchScreen(
         }
     }
 
+    val foxColors = FoxTheme.colors
     Box(modifier = modifier.fillMaxSize()) {
         AmbientBlurryBackdrop()
 
@@ -104,27 +100,27 @@ fun SearchScreen(
                 Text(
                     text = "Search Library",
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White
+                    color = foxColors.textPrimary
                 )
             }
 
             FluidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                tintColor = Color(0x8E202330),
+                tintColor = foxColors.glassTint,
                 highlightAlpha = 0.28f
             ) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChange,
-                    placeholder = { Text("Search movies, web series, anime, genres…", color = TextMuted) },
+                    placeholder = { Text("Search movies, web series, anime, genres…", color = foxColors.textMuted) },
                     leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary)
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = foxColors.textSecondary)
                     },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { onQueryChange("") }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = TextSecondary)
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = foxColors.textSecondary)
                             }
                         }
                     },
@@ -135,8 +131,8 @@ fun SearchScreen(
                         unfocusedContainerColor = Color.Transparent,
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedTextColor = foxColors.textPrimary,
+                        unfocusedTextColor = foxColors.textPrimary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -158,14 +154,14 @@ fun SearchScreen(
                     FluidGlassCard(
                         modifier = Modifier.size(80.dp),
                         shape = RoundedCornerShape(26.dp),
-                        tintColor = Color(0x80232634),
+                        tintColor = foxColors.cardSurface.copy(alpha = 0.72f),
                         highlightAlpha = 0.25f
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = null,
-                                tint = TextSecondary,
+                                tint = foxColors.textSecondary,
                                 modifier = Modifier.size(36.dp)
                             )
                         }
@@ -174,7 +170,7 @@ fun SearchScreen(
                     Text(
                         text = if (uiState.isEmpty) "Scan a video folder on Home first" else "No matching titles found",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = TextSecondary
+                        color = foxColors.textSecondary
                     )
                 }
             }

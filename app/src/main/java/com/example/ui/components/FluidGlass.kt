@@ -44,34 +44,49 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.FoxTheme
+import com.example.ui.theme.NetflixCrimson
 
 /**
- * Shared Fluid Glass surface used across Home, Files, Servers, Settings, Detail, Search, Cleanup,
- * and the floating navigation dock. Renders a blurred frosted shade behind a crisp specular rim
- * so content stays sharp while cards carry deep translucent glass shading.
+ * Shared Fluid Glass surface adapting smoothly between Dark Obsidian Glass and Light Pearl Glass.
+ * Renders a blurred frosted shade layer behind a crisp specular rim so foreground content stays sharp.
  */
 @Composable
 fun FluidGlassCard(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(18.dp),
-    tintColor: Color = Color(0x941E202B),
-    accentGlow: Color = Color.White,
-    highlightAlpha: Float = 0.24f,
+    tintColor: Color? = null,
+    accentGlow: Color? = null,
+    highlightAlpha: Float? = null,
     blurRadius: Dp = 18.dp,
-    elevation: Dp = 10.dp,
+    elevation: Dp? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val foxColors = FoxTheme.colors
+    val isDark = foxColors.isDark
+    val resolvedTint = tintColor?.let {
+        if (isDark) it else foxColors.glassTint
+    } ?: foxColors.glassTint
+    val resolvedGlow = accentGlow ?: if (isDark) Color.White else NetflixCrimson
+    val resolvedHighlight = highlightAlpha ?: if (isDark) 0.24f else 0.92f
+    val resolvedElevation = elevation ?: if (isDark) 10.dp else 5.dp
+
     val rimBrush = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = highlightAlpha),
-            Color.White.copy(alpha = 0.06f),
-            accentGlow.copy(alpha = 0.14f)
+            Color.White.copy(alpha = resolvedHighlight),
+            foxColors.glassRimMiddle,
+            resolvedGlow.copy(alpha = if (isDark) 0.14f else 0.18f)
         )
     )
 
     Box(
         modifier = modifier
-            .shadow(elevation = elevation, shape = shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(
+                elevation = resolvedElevation,
+                shape = shape,
+                ambientColor = foxColors.glassShadowColor,
+                spotColor = foxColors.glassShadowColor
+            )
             .clip(shape),
         propagateMinConstraints = true
     ) {
@@ -89,9 +104,9 @@ fun FluidGlassCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.12f),
-                            tintColor,
-                            Color(0xA811131A)
+                            foxColors.glassTopSheen,
+                            resolvedTint,
+                            foxColors.glassBottomWash
                         )
                     )
                 )
@@ -99,7 +114,10 @@ fun FluidGlassCard(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(accentGlow.copy(alpha = 0.12f), Color.Transparent),
+                        colors = listOf(
+                            resolvedGlow.copy(alpha = if (isDark) 0.12f else 0.08f),
+                            Color.Transparent
+                        ),
                         center = Offset(size.width * 0.22f, size.height * 0.12f),
                         radius = size.maxDimension * 0.65f
                     ),
@@ -130,9 +148,11 @@ fun FluidGlassPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
-    accentColor: Color = Color.White,
+    accentColor: Color? = null,
     testTagName: String? = null
 ) {
+    val foxColors = FoxTheme.colors
+    val resolvedAccent = accentColor ?: foxColors.textPrimary
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -153,9 +173,9 @@ fun FluidGlassPillButton(
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .then(if (testTagName != null) Modifier.testTag(testTagName) else Modifier),
         shape = RoundedCornerShape(50),
-        tintColor = Color(0xAD2D2F3B),
-        accentGlow = accentColor,
-        highlightAlpha = 0.32f
+        tintColor = if (foxColors.isDark) Color(0xAD2D2F3B) else foxColors.glassTintElevated,
+        accentGlow = resolvedAccent,
+        highlightAlpha = if (foxColors.isDark) 0.32f else 0.95f
     ) {
         Row(
             modifier = Modifier
@@ -168,7 +188,7 @@ fun FluidGlassPillButton(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = accentColor,
+                    tint = resolvedAccent,
                     modifier = Modifier
                         .padding(end = 8.dp)
                         .size(19.dp)
@@ -177,7 +197,7 @@ fun FluidGlassPillButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White
+                color = foxColors.textPrimary
             )
         }
     }
@@ -194,10 +214,12 @@ fun FluidGlassCircleButton(
     modifier: Modifier = Modifier,
     visualSize: Dp = 44.dp,
     iconSize: Dp = 21.dp,
-    tint: Color = Color.White,
+    tint: Color? = null,
     enabled: Boolean = true,
     testTagName: String? = null
 ) {
+    val foxColors = FoxTheme.colors
+    val resolvedTint = tint ?: foxColors.textPrimary
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -222,9 +244,9 @@ fun FluidGlassCircleButton(
         FluidGlassCard(
             modifier = Modifier.size(visualSize),
             shape = CircleShape,
-            tintColor = Color(0x96272935),
-            accentGlow = tint,
-            highlightAlpha = 0.3f,
+            tintColor = if (foxColors.isDark) Color(0x96272935) else foxColors.glassTintElevated,
+            accentGlow = resolvedTint,
+            highlightAlpha = if (foxColors.isDark) 0.30f else 0.94f,
             blurRadius = 16.dp
         ) {
             Box(
@@ -234,21 +256,21 @@ fun FluidGlassCircleButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = tint.copy(alpha = 0.30f),
+                    tint = resolvedTint.copy(alpha = if (foxColors.isDark) 0.30f else 0.22f),
                     modifier = Modifier
                         .size(iconSize + 4.dp)
                         .then(
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                 Modifier.blur(5.dp)
                             } else {
-                                Modifier.alpha(0.22f)
+                                Modifier.alpha(0.20f)
                             }
                         )
                 )
                 Icon(
                     imageVector = icon,
                     contentDescription = contentDescription,
-                    tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+                    tint = if (enabled) resolvedTint else resolvedTint.copy(alpha = 0.38f),
                     modifier = Modifier.size(iconSize)
                 )
             }

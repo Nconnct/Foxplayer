@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_foxplayer_logo_1797542030179"
+        android:drawable="@drawable/fox_logo_dark"
         android:gravity="center" />
 </layer-list>

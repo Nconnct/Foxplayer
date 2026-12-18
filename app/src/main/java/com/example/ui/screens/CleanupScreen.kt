@@ -52,15 +52,8 @@ import com.example.ui.components.FluidGlassCard
 import com.example.ui.components.FluidGlassCircleButton
 import com.example.ui.components.QualityBadgePill
 import com.example.ui.components.VersionCountPill
-import com.example.ui.theme.AiSparkEmerald
-import com.example.ui.theme.BorderHairline
-import com.example.ui.theme.FoxAmber
+import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianElevated
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.HomeUiState
 
 @Composable
@@ -80,6 +73,7 @@ fun CleanupScreen(
         }
     }
 
+    val foxColors = FoxTheme.colors
     Box(modifier = modifier.fillMaxSize()) {
         AmbientBlurryBackdrop()
 
@@ -105,13 +99,13 @@ fun CleanupScreen(
                 Text(
                     text = "STORAGE CLEANUP",
                     style = MaterialTheme.typography.displayMedium,
-                    color = Color.White
+                    color = foxColors.textPrimary
                 )
             }
             Text(
                 text = "3-Tier Deduplication • Manual overrides always beat auto-scoring",
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
+                color = foxColors.textSecondary,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
 
@@ -119,8 +113,8 @@ fun CleanupScreen(
             FluidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                tintColor = Color(0x90202330),
-                accentGlow = FoxAmber
+                tintColor = foxColors.glassTint,
+                accentGlow = foxColors.accentCoral
             ) {
                 Row(
                     modifier = Modifier
@@ -133,12 +127,12 @@ fun CleanupScreen(
                         Text(
                             text = "${uiState.duplicateItems.size} Duplicate Groups",
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White
+                            color = foxColors.textPrimary
                         )
                         Text(
                             text = "Reclaimable: ${formatBytes(reclaimableBytes)}",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = FoxAmber
+                            color = foxColors.accentCoral
                         )
                     }
                     TextButton(
@@ -154,7 +148,7 @@ fun CleanupScreen(
                     ) {
                         Text(
                             text = uiState.settings.duplicateMode.label,
-                            color = AiSparkEmerald
+                            color = foxColors.accentEmerald
                         )
                     }
                 }
@@ -174,15 +168,15 @@ fun CleanupScreen(
                         FluidGlassCard(
                             modifier = Modifier.size(80.dp),
                             shape = RoundedCornerShape(26.dp),
-                            tintColor = Color(0x881A2B26),
-                            accentGlow = AiSparkEmerald,
+                            tintColor = foxColors.accentEmerald.copy(alpha = 0.14f),
+                            accentGlow = foxColors.accentEmerald,
                             highlightAlpha = 0.28f
                         ) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Filled.CleaningServices,
                                     contentDescription = null,
-                                    tint = AiSparkEmerald,
+                                    tint = foxColors.accentEmerald,
                                     modifier = Modifier.size(38.dp)
                                 )
                             }
@@ -190,12 +184,12 @@ fun CleanupScreen(
                         Text(
                             text = "Zero duplicate variants detected",
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White
+                            color = foxColors.textPrimary
                         )
                         Text(
                             text = "When 720p, 1080p, 4K, or (1) copies of the same movie or episode are scanned, you can review and clean them here.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextMuted,
+                            color = foxColors.textMuted,
                             modifier = Modifier.padding(horizontal = 24.dp)
                         )
                     }
@@ -210,7 +204,7 @@ fun CleanupScreen(
                         FluidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
-                            tintColor = Color(0x881C1F2B)
+                            tintColor = foxColors.cardSurface.copy(alpha = 0.72f)
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -224,7 +218,7 @@ fun CleanupScreen(
                                     Text(
                                         text = group.item.displayTitle,
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = Color.White,
+                                        color = foxColors.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -236,7 +230,7 @@ fun CleanupScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(Color(0x66161822), RoundedCornerShape(12.dp))
+                                            .background(foxColors.glassTintElevated.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                                             .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -246,15 +240,15 @@ fun CleanupScreen(
                                                 onOverridePrimary(group.item.canonicalKey, group.item.id, file)
                                             },
                                             colors = RadioButtonDefaults.colors(
-                                                selectedColor = FoxAmber,
-                                                unselectedColor = TextSecondary
+                                                selectedColor = foxColors.accentCoral,
+                                                unselectedColor = foxColors.textSecondary
                                             )
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = file.fileName,
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                                color = Color.White,
+                                                color = foxColors.textPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -265,7 +259,7 @@ fun CleanupScreen(
                                                 Text(
                                                     text = "Score ${file.qualityScore} • ${formatBytes(file.fileSizeBytes)}",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = if (file.isPrimary) AiSparkEmerald else TextSecondary
+                                                    color = if (file.isPrimary) foxColors.accentEmerald else foxColors.textSecondary
                                                 )
                                                 file.resolutionTag?.let { QualityBadgePill(label = it) }
                                                 file.codecTag?.let { QualityBadgePill(label = it) }
@@ -286,7 +280,7 @@ fun CleanupScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.CheckCircle,
                                                 contentDescription = "Primary version",
-                                                tint = AiSparkEmerald,
+                                                tint = foxColors.accentEmerald,
                                                 modifier = Modifier.padding(end = 12.dp).size(20.dp)
                                             )
                                         }
@@ -303,12 +297,12 @@ fun CleanupScreen(
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            containerColor = ObsidianElevated,
-            title = { Text("Remove Duplicate Copy", color = Color.White) },
+            containerColor = foxColors.dialogSurface,
+            title = { Text("Remove Duplicate Copy", color = foxColors.textPrimary) },
             text = {
                 Text(
                     text = "Remove ${target.fileName} (${formatBytes(target.fileSizeBytes)}) from library only, or delete the file from storage?",
-                    color = TextSecondary
+                    color = foxColors.textSecondary
                 )
             },
             confirmButton = {
@@ -317,7 +311,7 @@ fun CleanupScreen(
                         onDeleteVariant(target, true)
                         pendingDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NetflixCrimson)
+                    colors = ButtonDefaults.buttonColors(containerColor = NetflixCrimson, contentColor = Color.White)
                 ) {
                     Text("Delete File")
                 }
@@ -328,10 +322,10 @@ fun CleanupScreen(
                         onDeleteVariant(target, false)
                         pendingDelete = null
                     }) {
-                        Text("Hide Only", color = FoxAmber)
+                        Text("Hide Only", color = foxColors.accentCoral)
                     }
                     TextButton(onClick = { pendingDelete = null }) {
-                        Text("Cancel", color = TextSecondary)
+                        Text("Cancel", color = foxColors.textSecondary)
                     }
                 }
             }

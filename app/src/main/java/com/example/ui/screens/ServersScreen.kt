@@ -55,10 +55,8 @@ import com.example.ui.components.FluidGlassCircleButton
 import com.example.ui.components.FluidGlassPillButton
 import com.example.ui.components.FoxPlayLogoMark
 import com.example.ui.components.QualityBadgePill
-import com.example.ui.theme.BorderHairline
-import com.example.ui.theme.FoxAmber
+import com.example.ui.theme.FoxTheme
 import com.example.ui.theme.NetflixCrimson
-import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.HomeUiState
 
 @Composable
@@ -78,6 +76,7 @@ fun ServersScreen(
     var showServerTypeMenu by remember { mutableStateOf(false) }
     var pendingServerType by remember { mutableStateOf<MediaServerType?>(null) }
 
+    val foxColors = FoxTheme.colors
     val ambientPoster = uiState.series.firstOrNull()?.series?.posterUrl
         ?: uiState.movies.firstOrNull()?.item?.posterUrl
 
@@ -104,7 +103,7 @@ fun ServersScreen(
                     Text(
                         text = "Media Servers",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White
+                        color = foxColors.textPrimary
                     )
                 }
 
@@ -131,19 +130,19 @@ fun ServersScreen(
                         Icon(
                             imageVector = Icons.Filled.Dns,
                             contentDescription = null,
-                            tint = FoxAmber,
+                            tint = foxColors.accentCoral,
                             modifier = Modifier.size(56.dp)
                         )
                         Text(
                             text = "No Media Servers Connected",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                            color = foxColors.textPrimary,
                             textAlign = TextAlign.Center
                         )
                         Text(
                             text = "Connect Jellyfin, Emby, Plex, or WebDAV / Alist to stream and organize videos directly inside FoxPlayer.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
+                            color = foxColors.textSecondary,
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(8.dp))
@@ -164,8 +163,7 @@ fun ServersScreen(
                         FluidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
-                            tintColor = Color(0xB321232E),
-                            accentGlow = FoxAmber
+                            accentGlow = foxColors.accentCoral
                         ) {
                             Row(
                                 modifier = Modifier
@@ -185,23 +183,23 @@ fun ServersScreen(
                                         Text(
                                             text = server.name,
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = Color.White,
+                                            color = foxColors.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        QualityBadgePill(label = server.serverType, accentColor = FoxAmber)
+                                        QualityBadgePill(label = server.serverType, accentColor = foxColors.accentCoral)
                                     }
                                     Text(
                                         text = server.baseUrl,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
+                                        color = foxColors.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "${server.itemCount} imported videos",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.75f)
+                                        color = foxColors.textSecondary
                                     )
                                 }
 
@@ -211,7 +209,7 @@ fun ServersScreen(
                                         onClick = { onSyncServer(server) },
                                         modifier = Modifier.testTag("sync_server_${server.id}")
                                     ) {
-                                        Icon(Icons.Filled.Sync, contentDescription = "Sync server", tint = Color.White)
+                                        Icon(Icons.Filled.Sync, contentDescription = "Sync server", tint = foxColors.textPrimary)
                                     }
                                     IconButton(
                                         onClick = { onRemoveServer(server.id) },
@@ -233,10 +231,10 @@ fun ServersScreen(
             FluidGlassCard(
                 modifier = Modifier.widthIn(min = 240.dp, max = 300.dp),
                 shape = RoundedCornerShape(20.dp),
-                tintColor = Color(0xCE232530),
-                highlightAlpha = 0.30f,
+                tintColor = foxColors.glassTintElevated,
+                highlightAlpha = if (foxColors.isDark) 0.30f else 0.94f,
                 blurRadius = 22.dp,
-                elevation = 18.dp
+                elevation = if (foxColors.isDark) 18.dp else 10.dp
             ) {
                 Column {
                     MediaServerType.entries.forEachIndexed { idx, type ->
@@ -253,11 +251,11 @@ fun ServersScreen(
                             Text(
                                 text = type.displayName,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White
+                                color = foxColors.textPrimary
                             )
                         }
                         if (idx < MediaServerType.entries.lastIndex) {
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                            HorizontalDivider(color = foxColors.divider)
                         }
                     }
                 }
