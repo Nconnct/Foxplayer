@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.AmbientBlurryBackdrop
+import com.example.ui.components.FluidGlassCard
+import com.example.ui.components.FluidGlassCircleButton
 import com.example.ui.components.FoxPlayLogoMark
 import com.example.ui.theme.AiSparkEmerald
 import com.example.ui.theme.BorderHairline
@@ -93,37 +95,19 @@ fun FilesScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = !uiState.isScanning, onClick = onRescanAllClick)
-                            .testTag("files_rescan_button"),
-                        shape = CircleShape,
-                        color = Color(0x9E2F2F35),
-                        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.14f))
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Rescan folders", tint = Color.White, modifier = Modifier.size(20.dp))
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onAddStorageClick)
-                            .testTag("files_add_storage_button"),
-                        shape = CircleShape,
-                        color = Color(0x9E2F2F35),
-                        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.14f))
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Add, contentDescription = "Add storage", tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
-                    }
+                    FluidGlassCircleButton(
+                        icon = Icons.Filled.Refresh,
+                        contentDescription = "Rescan folders",
+                        enabled = !uiState.isScanning,
+                        onClick = onRescanAllClick,
+                        testTagName = "files_rescan_button"
+                    )
+                    FluidGlassCircleButton(
+                        icon = Icons.Filled.Add,
+                        contentDescription = "Add storage",
+                        onClick = onAddStorageClick,
+                        testTagName = "files_add_storage_button"
+                    )
                 }
             }
 
@@ -138,15 +122,15 @@ fun FilesScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Surface(
+                        FluidGlassCard(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .clickable(onClick = onAddFolderClick)
                                 .testTag("files_add_folder_card"),
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xAA292930),
-                            border = BorderStroke(0.7.dp, BorderHairline)
+                            shape = RoundedCornerShape(16.dp),
+                            tintColor = Color(0xA6252732),
+                            accentGlow = FoxAmber
                         ) {
                             Row(
                                 modifier = Modifier.padding(14.dp),
@@ -158,15 +142,15 @@ fun FilesScreen(
                             }
                         }
 
-                        Surface(
+                        FluidGlassCard(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .clickable(onClick = onPickVideosClick)
                                 .testTag("files_pick_videos_card"),
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xAA292930),
-                            border = BorderStroke(0.7.dp, BorderHairline)
+                            shape = RoundedCornerShape(16.dp),
+                            tintColor = Color(0xA6252732),
+                            accentGlow = Color(0xFF60A5FA)
                         ) {
                             Row(
                                 modifier = Modifier.padding(14.dp),
@@ -182,15 +166,15 @@ fun FilesScreen(
 
                 // Storage Cleanup & Deduplication Card
                 item {
-                    Surface(
+                    FluidGlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable(onClick = onOpenCleanup)
                             .testTag("files_open_cleanup_card"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xB823232A),
-                        border = BorderStroke(0.8.dp, BorderHairline)
+                        shape = RoundedCornerShape(18.dp),
+                        tintColor = Color(0xAD21232E),
+                        accentGlow = AiSparkEmerald
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -236,11 +220,10 @@ fun FilesScreen(
 
                 if (uiState.scanFolders.isEmpty()) {
                     item {
-                        Surface(
+                        FluidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color(0x9E222228),
-                            border = BorderStroke(0.7.dp, BorderHairline)
+                            shape = RoundedCornerShape(18.dp),
+                            tintColor = Color(0x9C20222B)
                         ) {
                             Column(
                                 modifier = Modifier.padding(24.dp),
@@ -259,11 +242,10 @@ fun FilesScreen(
                     }
                 } else {
                     items(uiState.scanFolders, key = { it.uriString }) { folder ->
-                        Surface(
+                        FluidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xB3222228),
-                            border = BorderStroke(0.7.dp, BorderHairline)
+                            shape = RoundedCornerShape(16.dp),
+                            tintColor = Color(0xAD21232C)
                         ) {
                             Row(
                                 modifier = Modifier

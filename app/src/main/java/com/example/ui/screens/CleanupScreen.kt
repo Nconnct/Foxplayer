@@ -47,6 +47,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.DuplicateDisplayMode
 import com.example.data.local.MediaFileEntity
+import com.example.ui.components.AmbientBlurryBackdrop
+import com.example.ui.components.FluidGlassCard
+import com.example.ui.components.FluidGlassCircleButton
 import com.example.ui.components.QualityBadgePill
 import com.example.ui.components.VersionCountPill
 import com.example.ui.theme.AiSparkEmerald
@@ -77,201 +80,216 @@ fun CleanupScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(ObsidianBg)
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(top = 8.dp)
+    Box(modifier = modifier.fillMaxSize()) {
+        AmbientBlurryBackdrop()
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp)
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("cleanup_back_button")) {
-                Icon(
-                    imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+            ) {
+                FluidGlassCircleButton(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                     contentDescription = "Back",
-                    tint = Color.White
+                    onClick = onBack,
+                    visualSize = 42.dp,
+                    iconSize = 24.dp,
+                    testTagName = "cleanup_back_button"
+                )
+                Text(
+                    text = "STORAGE CLEANUP",
+                    style = MaterialTheme.typography.displayMedium,
+                    color = Color.White
                 )
             }
             Text(
-                text = "STORAGE CLEANUP",
-                style = MaterialTheme.typography.displayMedium,
-                color = Color.White
+                text = "3-Tier Deduplication • Manual overrides always beat auto-scoring",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                modifier = Modifier.padding(bottom = 12.dp)
             )
-        }
-        Text(
-            text = "3-Tier Deduplication • Manual overrides always beat auto-scoring",
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
 
-        // Summary Banner
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = ObsidianElevated,
-            border = BorderStroke(0.8.dp, BorderHairline)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Summary Banner
+            FluidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                tintColor = Color(0x90202330),
+                accentGlow = FoxAmber
             ) {
-                Column {
-                    Text(
-                        text = "${uiState.duplicateItems.size} Duplicate Groups",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "Reclaimable: ${formatBytes(reclaimableBytes)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = FoxAmber
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        val next = when (uiState.settings.duplicateMode) {
-                            DuplicateDisplayMode.CLEAN_PILL -> DuplicateDisplayMode.STRICT_HIDE
-                            DuplicateDisplayMode.STRICT_HIDE -> DuplicateDisplayMode.SHOW_ALL
-                            DuplicateDisplayMode.SHOW_ALL -> DuplicateDisplayMode.CLEAN_PILL
-                        }
-                        onDuplicateModeChange(next)
-                    },
-                    modifier = Modifier.testTag("toggle_dedupe_mode_button")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = uiState.settings.duplicateMode.label,
-                        color = AiSparkEmerald
-                    )
-                }
-            }
-        }
-
-        if (uiState.duplicateItems.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = 80.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.CleaningServices,
-                        contentDescription = null,
-                        tint = AiSparkEmerald,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Text(
-                        text = "Zero duplicate variants detected",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "When 720p, 1080p, 4K, or (1) copies of the same movie or episode are scanned, you can review and clean them here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextMuted,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(top = 14.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(uiState.duplicateItems, key = { it.item.id }) { group ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = ObsidianSurface,
-                        border = BorderStroke(0.8.dp, BorderHairline)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = group.item.displayTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                VersionCountPill(count = group.variantCount)
+                    Column {
+                        Text(
+                            text = "${uiState.duplicateItems.size} Duplicate Groups",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Reclaimable: ${formatBytes(reclaimableBytes)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = FoxAmber
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            val next = when (uiState.settings.duplicateMode) {
+                                DuplicateDisplayMode.CLEAN_PILL -> DuplicateDisplayMode.STRICT_HIDE
+                                DuplicateDisplayMode.STRICT_HIDE -> DuplicateDisplayMode.SHOW_ALL
+                                DuplicateDisplayMode.SHOW_ALL -> DuplicateDisplayMode.CLEAN_PILL
                             }
+                            onDuplicateModeChange(next)
+                        },
+                        modifier = Modifier.testTag("toggle_dedupe_mode_button")
+                    ) {
+                        Text(
+                            text = uiState.settings.duplicateMode.label,
+                            color = AiSparkEmerald
+                        )
+                    }
+                }
+            }
 
-                            group.files.sortedByDescending { it.qualityScore }.forEach { file ->
+            if (uiState.duplicateItems.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 80.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        FluidGlassCard(
+                            modifier = Modifier.size(80.dp),
+                            shape = RoundedCornerShape(26.dp),
+                            tintColor = Color(0x881A2B26),
+                            accentGlow = AiSparkEmerald,
+                            highlightAlpha = 0.28f
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.CleaningServices,
+                                    contentDescription = null,
+                                    tint = AiSparkEmerald,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Zero duplicate variants detected",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "When 720p, 1080p, 4K, or (1) copies of the same movie or episode are scanned, you can review and clean them here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextMuted,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(uiState.duplicateItems, key = { it.item.id }) { group ->
+                        FluidGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            tintColor = Color(0x881C1F2B)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(ObsidianElevated, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    RadioButton(
-                                        selected = file.isPrimary,
-                                        onClick = {
-                                            onOverridePrimary(group.item.canonicalKey, group.item.id, file)
-                                        },
-                                        colors = RadioButtonDefaults.colors(
-                                            selectedColor = FoxAmber,
-                                            unselectedColor = TextSecondary
-                                        )
+                                    Text(
+                                        text = group.item.displayTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = file.fileName,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    VersionCountPill(count = group.variantCount)
+                                }
+
+                                group.files.sortedByDescending { it.qualityScore }.forEach { file ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Color(0x66161822), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = file.isPrimary,
+                                            onClick = {
+                                                onOverridePrimary(group.item.canonicalKey, group.item.id, file)
+                                            },
+                                            colors = RadioButtonDefaults.colors(
+                                                selectedColor = FoxAmber,
+                                                unselectedColor = TextSecondary
+                                            )
                                         )
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "Score ${file.qualityScore} • ${formatBytes(file.fileSizeBytes)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (file.isPrimary) AiSparkEmerald else TextSecondary
+                                                text = file.fileName,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                            file.resolutionTag?.let { QualityBadgePill(label = it) }
-                                            file.codecTag?.let { QualityBadgePill(label = it) }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Score ${file.qualityScore} • ${formatBytes(file.fileSizeBytes)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (file.isPrimary) AiSparkEmerald else TextSecondary
+                                                )
+                                                file.resolutionTag?.let { QualityBadgePill(label = it) }
+                                                file.codecTag?.let { QualityBadgePill(label = it) }
+                                            }
                                         }
-                                    }
-                                    if (!file.isPrimary) {
-                                        IconButton(
-                                            onClick = { pendingDelete = file },
-                                            modifier = Modifier.testTag("delete_variant_${file.id}")
-                                        ) {
+                                        if (!file.isPrimary) {
+                                            IconButton(
+                                                onClick = { pendingDelete = file },
+                                                modifier = Modifier.testTag("delete_variant_${file.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.DeleteOutline,
+                                                    contentDescription = "Remove duplicate",
+                                                    tint = NetflixCrimson
+                                                )
+                                            }
+                                        } else {
                                             Icon(
-                                                imageVector = Icons.Filled.DeleteOutline,
-                                                contentDescription = "Remove duplicate",
-                                                tint = NetflixCrimson
+                                                imageVector = Icons.Filled.CheckCircle,
+                                                contentDescription = "Primary version",
+                                                tint = AiSparkEmerald,
+                                                modifier = Modifier.padding(end = 12.dp).size(20.dp)
                                             )
                                         }
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Filled.CheckCircle,
-                                            contentDescription = "Primary version",
-                                            tint = AiSparkEmerald,
-                                            modifier = Modifier.padding(end = 12.dp).size(20.dp)
-                                        )
                                     }
                                 }
                             }

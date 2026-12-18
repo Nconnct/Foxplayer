@@ -137,7 +137,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -145,13 +144,16 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.compose.ContentFrame
 import com.example.data.local.MediaItemWithFiles
 import com.example.data.local.SubtitleColorChoice
 import com.example.data.local.SubtitleFontChoice
 import com.example.data.local.UserSettings
+import com.example.data.scanner.VideoFormatCatalog
 import com.example.ui.components.AutoPlayNextGlassCard
 import com.example.ui.components.DoubleTapSeekGlassBadge
 import com.example.ui.components.GlassGroupIconButton
@@ -236,8 +238,14 @@ fun PlayerScreen(
     }
     val player = remember(context) {
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+        val extractorsFactory = DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(true)
+            .setConstantBitrateSeekingAlwaysEnabled(true)
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+        ExoPlayer.Builder(context, renderersFactory)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory))
             .build()
     }
 
@@ -450,14 +458,16 @@ fun PlayerScreen(
         httpDataSourceFactory.setDefaultRequestProperties(authHeaders)
         val resumeAt = if (player.currentPosition > 0L) player.currentPosition else (mediaItem?.item?.resumePositionMs ?: 0L)
         val itemBuilder = MediaItem.Builder().setUri(Uri.parse(targetUriString))
+        val explicitMime = VideoFormatCatalog.resolveAdaptiveOrContainerMimeType(
+            mediaItem?.primaryFile?.fileName ?: targetUriString
+        )
+        if (explicitMime != null) {
+            itemBuilder.setMimeType(explicitMime)
+        }
 
         externalSubtitleUri?.let { subUri ->
             val subName = externalSubtitleName ?: "External.srt"
-            val mime = if (subName.lowercase(Locale.ROOT).endsWith(".vtt")) {
-                MimeTypes.TEXT_VTT
-            } else {
-                MimeTypes.APPLICATION_SUBRIP
-            }
+            val mime = VideoFormatCatalog.resolveSubtitleMimeType(subName)
             val subConfig = MediaItem.SubtitleConfiguration.Builder(subUri)
                 .setMimeType(mime)
                 .setLanguage("en")
@@ -1762,7 +1772,7 @@ fun PlayerScreen(
                                 onClick = { subtitlePicker.launch(arrayOf("*/*")) },
                                 border = BorderStroke(1.dp, BorderHairline)
                             ) {
-                                Text("Load .SRT / .VTT", color = FoxAmber)
+                                Text("Load .SRT / .VTT / .ASS", color = FoxAmber)
                             }
                         }
 

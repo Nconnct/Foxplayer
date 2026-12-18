@@ -73,6 +73,9 @@ import com.example.data.remote.MediaServerType
 import com.example.data.repository.ScanProgress
 import com.example.ui.components.AmbientBlurryBackdrop
 import com.example.ui.components.ContinueWatchingCard
+import com.example.ui.components.FluidGlassCard
+import com.example.ui.components.FluidGlassCircleButton
+import com.example.ui.components.FluidGlassPillButton
 import com.example.ui.components.FoxPlayLogoMark
 import com.example.ui.components.FoxWordmark
 import com.example.ui.components.PosterCard
@@ -180,12 +183,13 @@ fun HomeScreen(
     // Centered Frosted Media Server Menu (Screenshot 3 style)
     if (showServerTypeMenu) {
         Dialog(onDismissRequest = { showServerTypeMenu = false }) {
-            Surface(
+            FluidGlassCard(
                 modifier = Modifier.widthIn(min = 240.dp, max = 300.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = Color(0xEC2B2B31),
-                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
-                shadowElevation = 16.dp
+                shape = RoundedCornerShape(20.dp),
+                tintColor = Color(0xCE232530),
+                highlightAlpha = 0.30f,
+                blurRadius = 22.dp,
+                elevation = 18.dp
             ) {
                 Column {
                     MediaServerType.entries.forEachIndexed { idx, type ->
@@ -421,26 +425,11 @@ private fun FrostedSetupPillButton(
     testTag: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .widthIn(min = 240.dp, max = 280.dp)
-            .fillMaxWidth(0.76f)
-            .height(52.dp)
-            .clip(RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .testTag(testTag),
-        shape = RoundedCornerShape(50),
-        color = Color(0xBD3A3A3E),
-        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.14f))
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White
-            )
-        }
-    }
+    FluidGlassPillButton(
+        label = label,
+        onClick = onClick,
+        testTagName = testTag
+    )
 }
 
 @Composable
@@ -450,26 +439,12 @@ private fun FrostedCircleIconButton(
     testTag: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .size(44.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .testTag(testTag),
-        shape = CircleShape,
-        color = Color(0x9E2F2F35),
-        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.14f))
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = Color.White,
-                modifier = Modifier.size(21.dp)
-            )
-        }
-    }
+    FluidGlassCircleButton(
+        icon = icon,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        testTagName = testTag
+    )
 }
 
 @Composable
@@ -536,15 +511,15 @@ private fun PopulatedBlurryHomeContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
+                FluidGlassCard(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(50))
                         .clickable(onClick = onOpenFiles)
                         .testTag("home_files_pill"),
                     shape = RoundedCornerShape(50),
-                    color = Color(0x9E2F2F35),
-                    border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.14f))
+                    tintColor = Color(0x96272935),
+                    highlightAlpha = 0.28f
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 5.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
@@ -831,14 +806,14 @@ private fun PopulatedBlurryHomeContent(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(genresList, key = { it }) { genre ->
-                        Surface(
+                        FluidGlassCard(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable { onOpenSearch(genre) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0x9E2B2B32),
-                            border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.14f))
+                            shape = RoundedCornerShape(14.dp),
+                            tintColor = Color(0x9E262834),
+                            highlightAlpha = 0.24f
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
@@ -866,13 +841,14 @@ private fun PopulatedBlurryHomeContent(
         // Collapsible Unsorted / Needs Review Shelf (Stage 06 Safe Fallback)
         if (uiState.unsortedItems.isNotEmpty()) {
             item {
-                Surface(
+                FluidGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xB81E1E24),
-                    border = BorderStroke(0.8.dp, BorderHairline)
+                    shape = RoundedCornerShape(16.dp),
+                    tintColor = Color(0xB31E202A),
+                    accentGlow = FoxAmber,
+                    highlightAlpha = 0.24f
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(
@@ -1029,11 +1005,12 @@ private fun ScanBannerCard(
     scanProgress: ScanProgress?,
     onDismiss: () -> Unit
 ) {
-    Surface(
+    FluidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xCC222228),
-        border = BorderStroke(0.8.dp, BorderHairline)
+        shape = RoundedCornerShape(16.dp),
+        tintColor = Color(0xBA20222C),
+        accentGlow = if (isScanning) NetflixCrimson else AiSparkEmerald,
+        highlightAlpha = 0.28f
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

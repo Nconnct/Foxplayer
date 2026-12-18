@@ -72,10 +72,11 @@ fun PosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(12.dp),
             color = ObsidianElevated,
-            border = BorderStroke(0.6.dp, BorderHairline),
-            tonalElevation = 4.dp
+            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
+            tonalElevation = 4.dp,
+            shadowElevation = 6.dp
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (!posterUrl.isNullOrBlank()) {
@@ -138,16 +139,23 @@ fun PosterCard(
                     }
                 }
 
-                // Bottom-right score rating (matching reference "8.5")
+                // Bottom-right frosted score rating pill (matching reference "8.5")
                 if (rating != null && rating > 0.0) {
-                    Text(
-                        text = String.format(java.util.Locale.US, "%.1f", rating),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                    Surface(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(horizontal = 7.dp, vertical = 5.dp)
-                    )
+                            .padding(6.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xA814161E),
+                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.18f))
+                    ) {
+                        Text(
+                            text = String.format(java.util.Locale.US, "%.1f", rating),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -184,15 +192,15 @@ fun ContinueWatchingCard(
     onPlayClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    FluidGlassCard(
         modifier = modifier
-            .width(196.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .width(198.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onPlayClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(10.dp),
-        color = ObsidianSurface,
-        border = BorderStroke(0.8.dp, BorderHairline)
+        shape = RoundedCornerShape(14.dp),
+        tintColor = Color(0xAD1A1C24),
+        highlightAlpha = 0.24f
     ) {
         Column {
             Box(
@@ -224,15 +232,18 @@ fun ContinueWatchingCard(
                         )
                 )
 
-                Surface(
+                GlassShadeSurface(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(44.dp),
+                        .size(46.dp),
                     shape = CircleShape,
-                    color = Color(0xCC0B0B0F),
-                    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.85f))
+                    tintColor = Color(0x9C1B1D26),
+                    highlightAlpha = 0.42f
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             imageVector = Icons.Filled.PlayArrow,
                             contentDescription = "Resume $title",

@@ -75,6 +75,8 @@ import com.example.data.local.MediaFileEntity
 import com.example.data.local.MediaItemWithFiles
 import com.example.data.local.SeriesWithItems
 import com.example.ui.components.AiMatchPill
+import com.example.ui.components.FluidGlassCard
+import com.example.ui.components.FluidGlassCircleButton
 import com.example.ui.components.GeneratedCinemaPosterPlaceholder
 import com.example.ui.components.QualityBadgePill
 import com.example.ui.theme.AiSparkEmerald
@@ -503,17 +505,19 @@ fun SeriesDetailScreen(
                                         )
                                 )
 
-                                // Center play icon on active episode
+                                // Center frosted play orb on active episode
                                 if (isSelected) {
-                                    Surface(
+                                    FluidGlassCard(
                                         modifier = Modifier
                                             .align(Alignment.Center)
-                                            .size(38.dp),
+                                            .size(40.dp),
                                         shape = CircleShape,
-                                        color = ObsidianGlass,
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.8f))
+                                        tintColor = Color(0xA6222533),
+                                        accentGlow = Color.White,
+                                        highlightAlpha = 0.50f,
+                                        blurRadius = 14.dp
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
+                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Filled.PlayArrow,
                                                 contentDescription = "Play $epLabel",
@@ -698,38 +702,32 @@ private fun CinematicDetailHero(
                 )
         )
 
-        // Top Floating < and ... Bar
+        // Top Floating < and ... Frosted Glass Controls
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
+            FluidGlassCircleButton(
+                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = "Back",
                 onClick = onBack,
-                modifier = Modifier.testTag("detail_back_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "Back",
-                    tint = Color.White,
-                    modifier = Modifier.size(30.dp)
-                )
-            }
+                visualSize = 44.dp,
+                iconSize = 26.dp,
+                testTagName = "detail_back_button"
+            )
 
-            IconButton(
+            FluidGlassCircleButton(
+                icon = Icons.Filled.MoreHoriz,
+                contentDescription = "AI Match and options",
                 onClick = onMoreClick,
-                modifier = Modifier.testTag("detail_more_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MoreHoriz,
-                    contentDescription = "AI Match and options",
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
+                visualSize = 44.dp,
+                iconSize = 24.dp,
+                testTagName = "detail_more_button"
+            )
         }
 
         // Bottom Centered Title & Metadata
@@ -892,40 +890,52 @@ private fun ActionIconRow(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(
-            onClick = onToggleFavorite,
-            modifier = Modifier.testTag("detail_favorite_button")
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            FluidGlassCircleButton(
+                icon = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 contentDescription = "Favorite",
+                onClick = onToggleFavorite,
+                visualSize = 48.dp,
+                iconSize = 23.dp,
                 tint = if (isFavorite) NetflixCrimson else Color.White,
-                modifier = Modifier.size(26.dp)
+                testTagName = "detail_favorite_button"
             )
+            Text("Favorite", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
         }
 
-        IconButton(
-            onClick = onToggleWatchlist,
-            modifier = Modifier.testTag("detail_watchlist_button")
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                imageVector = if (isInWatchlist) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Filled.PlaylistAdd,
+            FluidGlassCircleButton(
+                icon = if (isInWatchlist) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Filled.PlaylistAdd,
                 contentDescription = "My List",
+                onClick = onToggleWatchlist,
+                visualSize = 48.dp,
+                iconSize = 24.dp,
                 tint = if (isInWatchlist) FoxAmber else Color.White,
-                modifier = Modifier.size(28.dp)
+                testTagName = "detail_watchlist_button"
             )
+            Text("My List", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
         }
 
-        IconButton(
-            onClick = onAiMatch,
-            modifier = Modifier.testTag("detail_ai_identify_button")
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                imageVector = Icons.Filled.AutoAwesome,
+            FluidGlassCircleButton(
+                icon = Icons.Filled.AutoAwesome,
                 contentDescription = "AI Identify",
+                onClick = onAiMatch,
+                visualSize = 48.dp,
+                iconSize = 23.dp,
                 tint = AiSparkEmerald,
-                modifier = Modifier.size(25.dp)
+                testTagName = "detail_ai_identify_button"
             )
+            Text("AI Match", style = MaterialTheme.typography.labelSmall, color = AiSparkEmerald)
         }
     }
 }
@@ -994,18 +1004,17 @@ private fun SourcePillRow(
                     ext
                 ).distinct().joinToString(" • ")
 
-                Surface(
+                FluidGlassCard(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(50))
                         .clickable { onSelectSource(file) }
                         .testTag("source_pill_${file.id}"),
                     shape = RoundedCornerShape(50),
-                    color = if (file.isPrimary) Color.White.copy(alpha = 0.14f) else ObsidianSurface,
-                    border = BorderStroke(
-                        width = if (file.isPrimary) 1.4.dp else 0.8.dp,
-                        color = if (file.isPrimary) Color.White else BorderHairline
-                    )
+                    tintColor = if (file.isPrimary) Color(0xAD323646) else Color(0x7A1C1F2B),
+                    accentGlow = if (file.isPrimary) FoxAmber else Color.White,
+                    highlightAlpha = if (file.isPrimary) 0.45f else 0.16f,
+                    blurRadius = 14.dp
                 ) {
                     Text(
                         text = pillLabel.ifBlank { file.fileName },
@@ -1027,15 +1036,16 @@ private fun AiIdentifyStatusCard(
     onDismiss: () -> Unit
 ) {
     if (aiState is IdentifyUiState.Idle) return
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = ObsidianElevated,
-        border = BorderStroke(0.8.dp, if (aiState is IdentifyUiState.Error) NetflixCrimson else AiSparkEmerald)
+    FluidGlassCard(
+        shape = RoundedCornerShape(14.dp),
+        tintColor = if (aiState is IdentifyUiState.Error) Color(0x9930181D) else Color(0x99122720),
+        accentGlow = if (aiState is IdentifyUiState.Error) NetflixCrimson else AiSparkEmerald,
+        highlightAlpha = 0.34f
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {

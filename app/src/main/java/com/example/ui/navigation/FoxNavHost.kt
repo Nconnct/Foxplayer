@@ -57,6 +57,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import com.example.data.scanner.VideoFormatCatalog
+import com.example.ui.components.FluidGlassCard
 import com.example.ui.screens.AddStorageScreen
 import com.example.ui.screens.CleanupScreen
 import com.example.ui.screens.FilesScreen
@@ -168,7 +172,7 @@ fun FoxNavHost() {
                         HomeScreen(
                             uiState = homeUiState,
                             onAddFolderClick = { folderPicker.launch(null) },
-                            onPickVideosClick = { videoPicker.launch(arrayOf("video/*")) },
+                            onPickVideosClick = { videoPicker.launch(VideoFormatCatalog.PICKER_MIME_TYPES) },
                             onRescanClick = libraryViewModel::rescanAll,
                             onDismissScanBanner = libraryViewModel::clearScanBanner,
                             onOpenSearch = { initialQ ->
@@ -204,7 +208,7 @@ fun FoxNavHost() {
                             uiState = homeUiState,
                             onAddStorageClick = { navController.navigate(FoxRoute.AddStorage) },
                             onAddFolderClick = { folderPicker.launch(null) },
-                            onPickVideosClick = { videoPicker.launch(arrayOf("video/*")) },
+                            onPickVideosClick = { videoPicker.launch(VideoFormatCatalog.PICKER_MIME_TYPES) },
                             onRescanAllClick = libraryViewModel::rescanAll,
                             onRemoveFolder = libraryViewModel::removeFolder,
                             onOpenCleanup = { navController.navigate(FoxRoute.Cleanup) }
@@ -224,7 +228,7 @@ fun FoxNavHost() {
                         AddStorageScreen(
                             onBack = { navController.popBackStack() },
                             onAddFolderClick = { folderPicker.launch(null) },
-                            onPickVideosClick = { videoPicker.launch(arrayOf("video/*")) },
+                            onPickVideosClick = { videoPicker.launch(VideoFormatCatalog.PICKER_MIME_TYPES) },
                             onConnectServer = libraryViewModel::addAndSyncMediaServer
                         )
                     }
@@ -427,34 +431,43 @@ private fun FloatingPillBottomBar(
     onSelectTab: (TopTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    FluidGlassCard(
         modifier = modifier
             .widthIn(max = 420.dp)
             .fillMaxWidth()
-            .height(64.dp),
-        shape = RoundedCornerShape(32.dp),
-        color = Color(0xEB222228),
-        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
-        shadowElevation = 14.dp
+            .height(66.dp),
+        shape = RoundedCornerShape(33.dp),
+        tintColor = Color(0xBD1D1F28),
+        highlightAlpha = 0.30f,
+        blurRadius = 22.dp,
+        elevation = 16.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             TOP_TABS.forEach { tab ->
                 val selected = currentDest?.hasRoute(tab.route::class) == true
-                val tint = if (selected) Color.White else Color.White.copy(alpha = 0.56f)
+                val tint by animateColorAsState(
+                    targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.56f),
+                    label = "tab_tint"
+                )
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) Color.White.copy(alpha = 0.13f) else Color.Transparent,
+                    label = "tab_pill_bg"
+                )
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(pillBg)
                         .clickable { onSelectTab(tab) }
-                        .padding(vertical = 6.dp)
+                        .padding(vertical = 5.dp)
                         .testTag(tab.testTag),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -470,7 +483,7 @@ private fun FloatingPillBottomBar(
                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = tab.label,
                                 tint = tint,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     } else {
@@ -478,7 +491,7 @@ private fun FloatingPillBottomBar(
                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                             contentDescription = tab.label,
                             tint = tint,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                     Text(

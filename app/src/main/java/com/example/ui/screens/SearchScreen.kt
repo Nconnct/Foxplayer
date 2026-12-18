@@ -41,8 +41,12 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.HomeUiState
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import com.example.ui.components.AmbientBlurryBackdrop
+import com.example.ui.components.FluidGlassCard
+import com.example.ui.components.FluidGlassCircleButton
 
 @Composable
 fun SearchScreen(
@@ -86,15 +90,17 @@ fun SearchScreen(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("search_back_button")) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Back",
-                        tint = Color.White
-                    )
-                }
+                FluidGlassCircleButton(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Back",
+                    onClick = onBack,
+                    visualSize = 42.dp,
+                    iconSize = 24.dp,
+                    testTagName = "search_back_button"
+                )
                 Text(
                     text = "Search Library",
                     style = MaterialTheme.typography.titleLarge,
@@ -102,34 +108,41 @@ fun SearchScreen(
                 )
             }
 
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = { Text("Search movies, web series, anime, genres…", color = TextMuted) },
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary)
-                },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = TextSecondary)
+            FluidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                tintColor = Color(0x8E202330),
+                highlightAlpha = 0.28f
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    placeholder = { Text("Search movies, web series, anime, genres…", color = TextMuted) },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary)
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = TextSecondary)
+                            }
                         }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color(0xCC202026),
-                    unfocusedContainerColor = Color(0xCC202026),
-                    focusedBorderColor = NetflixCrimson,
-                    unfocusedBorderColor = BorderHairline,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("search_input")
-            )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("search_input")
+                )
+            }
 
         if (matchingSeries.isEmpty() && matchingMovies.isEmpty()) {
             Box(
@@ -140,14 +153,24 @@ fun SearchScreen(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = TextMuted,
-                        modifier = Modifier.size(48.dp)
-                    )
+                    FluidGlassCard(
+                        modifier = Modifier.size(80.dp),
+                        shape = RoundedCornerShape(26.dp),
+                        tintColor = Color(0x80232634),
+                        highlightAlpha = 0.25f
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = if (uiState.isEmpty) "Scan a video folder on Home first" else "No matching titles found",
                         style = MaterialTheme.typography.bodyLarge,

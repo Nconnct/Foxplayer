@@ -57,6 +57,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.remote.MediaServerType
 import com.example.data.repository.ScanProgress
+import com.example.ui.components.AmbientBlurryBackdrop
+import com.example.ui.components.FluidGlassCard
+import com.example.ui.components.FluidGlassCircleButton
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.FoxAmber
 import com.example.ui.theme.NetflixCrimson
@@ -82,38 +85,34 @@ fun AddStorageScreen(
 ) {
     var pendingServerType by remember { mutableStateOf<MediaServerType?>(null) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg)
-            .statusBarsPadding()
-    ) {
-        // Top Bar (< Add Storage)
-        Box(
+    Box(modifier = Modifier.fillMaxSize()) {
+        AmbientBlurryBackdrop()
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
         ) {
-            IconButton(
-                onClick = onBack,
+            // Top Bar (< Add Storage)
+            Box(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .testTag("add_storage_back")
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                FluidGlassCircleButton(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                     contentDescription = "Back",
-                    tint = Color.White,
-                    modifier = Modifier.size(30.dp)
+                    onClick = onBack,
+                    testTagName = "add_storage_back",
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+                Text(
+                    text = "Add Storage",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.Center)
                 )
             }
-            Text(
-                text = "Add Storage",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                modifier = Modifier.align(Alignment.Center)
-            )
-        }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -138,7 +137,7 @@ fun AddStorageScreen(
                         ),
                         StorageRowSpec(
                             title = "Select Video Files",
-                            subtitle = "Pick individual MP4, MKV, or WebM files",
+                            subtitle = "All formats: MP4, MKV, AVI, MOV, FLV, TS, WMV, WebM & streams",
                             icon = Icons.Filled.VideoFile,
                             iconTint = FoxAmber,
                             testTag = "storage_pick_videos",
@@ -190,7 +189,7 @@ fun AddStorageScreen(
                         ),
                         StorageRowSpec(
                             title = "Direct Stream URL",
-                            subtitle = "Import a direct HTTP or HTTPS video stream",
+                            subtitle = "MP4, MKV, AVI, HLS (.m3u8), DASH (.mpd), RTSP streams",
                             icon = Icons.Filled.Http,
                             iconTint = NetflixCrimson,
                             testTag = "storage_direct_http",
@@ -199,6 +198,7 @@ fun AddStorageScreen(
                     )
                 )
             }
+        }
         }
     }
 
@@ -240,11 +240,11 @@ private fun StorageGroupSection(
             color = TextSecondary,
             modifier = Modifier.padding(start = 6.dp)
         )
-        Surface(
+        FluidGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = ObsidianSurface,
-            border = BorderStroke(0.6.dp, BorderHairline)
+            shape = RoundedCornerShape(18.dp),
+            tintColor = Color(0xAD1F212B),
+            highlightAlpha = 0.24f
         ) {
             Column {
                 items.forEachIndexed { idx, row ->

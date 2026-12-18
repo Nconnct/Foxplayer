@@ -3,6 +3,7 @@ package com.example.data.remote
 import android.util.Xml
 import com.example.data.local.MediaServerEntity
 import com.example.data.scanner.ScannedVideoFile
+import com.example.data.scanner.VideoFormatCatalog
 import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -31,7 +32,7 @@ enum class MediaServerType(
     EMBY("EMBY", "Emby", "Personal media server streaming", "http://192.168.1.100:8096"),
     PLEX("PLEX", "Plex", "Plex Media Server over LAN or WAN", "http://192.168.1.100:32400"),
     WEBDAV("WEBDAV", "WebDAV / Alist", "NAS, Alist, Synology or Cloud WebDAV", "https://dav.example.com/movies"),
-    HTTP("HTTP", "Direct Stream URL", "Any MP4, MKV, or WebM HTTP(S) link", "https://example.com/video.mp4")
+    HTTP("HTTP", "Direct Stream URL", "MP4, MKV, AVI, HLS (.m3u8), DASH (.mpd), RTSP", "https://example.com/video.mkv")
 }
 
 class MediaServerClient {
@@ -374,11 +375,10 @@ class MediaServerClient {
             "${u.scheme}://${u.authority}"
         }.getOrDefault("")
 
-        val videoExts = setOf("mp4", "mkv", "webm", "mov", "avi", "m4v", "ts")
         val scanned = hrefs.mapNotNull { (href, size) ->
             val decoded = runCatching { URLDecoder.decode(href, "UTF-8") }.getOrDefault(href)
             val ext = decoded.substringAfterLast('.', "").lowercase()
-            if (ext !in videoExts) return@mapNotNull null
+            if (!VideoFormatCatalog.isVideoExtension(ext)) return@mapNotNull null
 
             val fullUrl = when {
                 href.startsWith("http://") || href.startsWith("https://") -> href
@@ -462,7 +462,10 @@ class MediaServerClient {
     private fun normalizeUrl(raw: String): String {
         val trimmed = raw.trim().trimEnd('/')
         if (trimmed.isBlank()) return ""
-        return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+        return if (trimmed.startsWith("http://") ||
+            trimmed.startsWith("https://") ||
+            trimmed.startsWith("rtsp://")
+        ) {
             trimmed
         } else {
             "http://$trimmed"

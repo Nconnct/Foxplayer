@@ -50,6 +50,9 @@ import com.example.data.local.MediaServerEntity
 import com.example.data.remote.MediaServerType
 import com.example.data.repository.ScanProgress
 import com.example.ui.components.AmbientBlurryBackdrop
+import com.example.ui.components.FluidGlassCard
+import com.example.ui.components.FluidGlassCircleButton
+import com.example.ui.components.FluidGlassPillButton
 import com.example.ui.components.FoxPlayLogoMark
 import com.example.ui.components.QualityBadgePill
 import com.example.ui.theme.BorderHairline
@@ -105,21 +108,12 @@ fun ServersScreen(
                     )
                 }
 
-                Surface(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable { showServerTypeMenu = true }
-                        .testTag("servers_add_button"),
-                    shape = CircleShape,
-                    color = Color(0x9E2F2F35),
-                    border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.14f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Add, contentDescription = "Add media server", tint = Color.White, modifier = Modifier.size(22.dp))
-                    }
-                }
+                FluidGlassCircleButton(
+                    icon = Icons.Filled.Add,
+                    contentDescription = "Add media server",
+                    onClick = { showServerTypeMenu = true },
+                    testTagName = "servers_add_button"
+                )
             }
 
             if (uiState.mediaServers.isEmpty()) {
@@ -153,28 +147,11 @@ fun ServersScreen(
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(8.dp))
-                        Surface(
-                            modifier = Modifier
-                                .widthIn(min = 220.dp)
-                                .height(50.dp)
-                                .clip(RoundedCornerShape(50))
-                                .clickable { showServerTypeMenu = true }
-                                .testTag("servers_empty_add_button"),
-                            shape = RoundedCornerShape(50),
-                            color = Color(0xBD3A3A3E),
-                            border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.14f))
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 24.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Add Media Server",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White
-                                )
-                            }
-                        }
+                        FluidGlassPillButton(
+                            label = "Add Media Server",
+                            onClick = { showServerTypeMenu = true },
+                            testTagName = "servers_empty_add_button"
+                        )
                     }
                 }
             } else {
@@ -184,11 +161,11 @@ fun ServersScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(uiState.mediaServers, key = { it.id }) { server ->
-                        Surface(
+                        FluidGlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color(0xB823232A),
-                            border = BorderStroke(0.8.dp, BorderHairline)
+                            shape = RoundedCornerShape(18.dp),
+                            tintColor = Color(0xB321232E),
+                            accentGlow = FoxAmber
                         ) {
                             Row(
                                 modifier = Modifier
@@ -253,12 +230,13 @@ fun ServersScreen(
 
     if (showServerTypeMenu) {
         Dialog(onDismissRequest = { showServerTypeMenu = false }) {
-            Surface(
+            FluidGlassCard(
                 modifier = Modifier.widthIn(min = 240.dp, max = 300.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = Color(0xEC2B2B31),
-                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
-                shadowElevation = 16.dp
+                shape = RoundedCornerShape(20.dp),
+                tintColor = Color(0xCE232530),
+                highlightAlpha = 0.30f,
+                blurRadius = 22.dp,
+                elevation = 18.dp
             ) {
                 Column {
                     MediaServerType.entries.forEachIndexed { idx, type ->

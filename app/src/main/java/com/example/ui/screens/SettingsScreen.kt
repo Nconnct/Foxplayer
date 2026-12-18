@@ -87,6 +87,9 @@ import com.example.data.local.SubtitleColorChoice
 import com.example.data.local.SubtitleFontChoice
 import com.example.data.local.UserSettings
 import com.example.ui.components.AiMatchPill
+import com.example.ui.components.AmbientBlurryBackdrop
+import com.example.ui.components.FluidGlassCard
+import com.example.ui.components.FluidGlassCircleButton
 import com.example.ui.components.FoxWordmark
 import com.example.ui.theme.AiSparkEmerald
 import com.example.ui.theme.BorderHairline
@@ -144,199 +147,202 @@ fun SettingsScreen(
 ) {
     var activeSheet by remember { mutableStateOf(SettingsSheetType.NONE) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .statusBarsPadding()
-    ) {
-        // Centered "Settings" top bar + right AI refresh icon (Screenshot 5)
-        Box(
+    Box(modifier = modifier.fillMaxSize()) {
+        AmbientBlurryBackdrop()
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
         ) {
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                modifier = Modifier.align(Alignment.Center)
-            )
-            IconButton(
-                onClick = onRefreshPosters,
+            // Centered "Settings" top bar + right frosted AI refresh icon
+            Box(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .testTag("settings_refresh_posters_top")
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+                FluidGlassCircleButton(
+                    icon = Icons.Filled.AutoAwesome,
                     contentDescription = "Refresh AI posters",
-                    tint = Color.White
+                    onClick = onRefreshPosters,
+                    visualSize = 42.dp,
+                    iconSize = 20.dp,
+                    tint = AiSparkEmerald,
+                    testTagName = "settings_refresh_posters_top",
+                    modifier = Modifier.align(Alignment.CenterEnd)
                 )
             }
-        }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (!statusMessage.isNullOrBlank()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = ObsidianElevated,
-                        border = BorderStroke(0.8.dp, AiSparkEmerald),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onClearStatus)
-                    ) {
-                        Text(
-                            text = statusMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = AiSparkEmerald,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-            }
-
-            // Hero Feature Banner Card (matching Screenshot 5 top card)
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { activeSheet = SettingsSheetType.AI_AND_TMDB },
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFF18222B),
-                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(178.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_hero_cinema_1797542030713),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (!statusMessage.isNullOrBlank()) {
+                    item {
+                        FluidGlassCard(
+                            shape = RoundedCornerShape(14.dp),
+                            tintColor = Color(0x99122720),
+                            accentGlow = AiSparkEmerald,
+                            highlightAlpha = 0.34f,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .alpha(0.32f)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color(0xAA2D151B),
-                                            Color(0xCC112A36),
-                                            Color(0xE60E151B)
-                                        )
-                                    )
-                                )
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 20.dp, vertical = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween
+                                .fillMaxWidth()
+                                .clickable(onClick = onClearStatus)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                FoxWordmark(fontScale = 1.0f)
-                                AiMatchPill()
-                            }
-
                             Text(
-                                text = "Smart AI Movie & Series Posters",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White
-                            )
-
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable { activeSheet = SettingsSheetType.AI_AND_TMDB }
-                                    .testTag("settings_banner_ai_button"),
-                                shape = RoundedCornerShape(50),
-                                color = Color.White
-                            ) {
-                                Text(
-                                    text = "Configure AI & TMDB",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = ObsidianBg,
-                                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp)
-                                )
-                            }
-
-                            Text(
-                                text = if (settings.tmdbApiKey.isBlank()) "Using Gemini AI + keyless TVmaze / AniList / iTunes"
-                                else "Gemini AI + Custom TMDB Key Active",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = FoxAmber
+                                text = statusMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = AiSparkEmerald,
+                                modifier = Modifier.padding(12.dp)
                             )
                         }
                     }
                 }
-            }
 
-            // Playback & AI Engine Toggle Card (Screenshot 5)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF1A1A1E)
+                // Hero Feature Banner Card in Fluid Glass
+                item {
+                    FluidGlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { activeSheet = SettingsSheetType.AI_AND_TMDB },
+                        shape = RoundedCornerShape(22.dp),
+                        tintColor = Color(0x881A222E),
+                        accentGlow = FoxAmber,
+                        highlightAlpha = 0.28f,
+                        blurRadius = 22.dp
                     ) {
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .height(182.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            Image(
+                                painter = painterResource(id = R.drawable.img_hero_cinema_1797542030713),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .alpha(0.28f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color(0x992D151B),
+                                                Color(0xB8112A36),
+                                                Color(0xD60E151B)
+                                            )
+                                        )
+                                    )
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.PlayCircleOutline,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FoxWordmark(fontScale = 1.0f)
+                                    AiMatchPill()
+                                }
+
                                 Text(
-                                    text = "AI Recognition Engine",
+                                    text = "Smart AI Movie & Series Posters",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = Color.White
                                 )
+
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { activeSheet = SettingsSheetType.AI_AND_TMDB }
+                                        .testTag("settings_banner_ai_button"),
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White
+                                ) {
+                                    Text(
+                                        text = "Configure AI & TMDB",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = ObsidianBg,
+                                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp)
+                                    )
+                                }
+
+                                Text(
+                                    text = if (settings.tmdbApiKey.isBlank()) "Using Gemini AI + keyless TVmaze / AniList / iTunes"
+                                    else "Gemini AI + Custom TMDB Key Active",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = FoxAmber
+                                )
                             }
-                            Switch(
-                                checked = settings.aiRecognitionEnabled,
-                                onCheckedChange = onToggleAiRecognition,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = AiSparkEmerald
-                                ),
-                                modifier = Modifier.testTag("ai_toggle_switch")
-                            )
                         }
                     }
-                    Text(
-                        text = "Gemini AI identifies messy filenames, fixes typos, and fetches posters...",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = TextSecondary,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
                 }
-            }
+
+                // Playback & AI Engine Toggle Card
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FluidGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            tintColor = Color(0x881D1F2A),
+                            accentGlow = AiSparkEmerald
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.PlayCircleOutline,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = "AI Recognition Engine",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color.White
+                                    )
+                                }
+                                Switch(
+                                    checked = settings.aiRecognitionEnabled,
+                                    onCheckedChange = onToggleAiRecognition,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = AiSparkEmerald
+                                    ),
+                                    modifier = Modifier.testTag("ai_toggle_switch")
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Gemini AI identifies messy filenames, fixes typos, and fetches posters...",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = TextSecondary,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                    }
+                }
 
             // Grouped Section 1 (General / Resource / Sources / AI & Posters)
             item {
@@ -424,6 +430,7 @@ fun SettingsScreen(
                     )
                 )
             }
+        }
         }
     }
 
@@ -862,12 +869,12 @@ private data class SettingsRowItem(
 private fun SettingsGroupCard(
     rows: List<SettingsRowItem>
 ) {
-    Surface(
+    FluidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF1A1A1E)
+        shape = RoundedCornerShape(18.dp),
+        tintColor = Color(0x881C1E29)
     ) {
-        Column {
+        Column(modifier = Modifier.fillMaxWidth()) {
             rows.forEachIndexed { idx, row ->
                 Row(
                     modifier = Modifier

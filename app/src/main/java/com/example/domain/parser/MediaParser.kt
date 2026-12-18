@@ -420,11 +420,20 @@ object MediaParser {
         }
 
         val codecTag = when {
+            Regex("""\b(av1)\b""").containsMatchIn(text) -> {
+                score += 12
+                "AV1"
+            }
             Regex("""\b(hevc|x265|h\.?265)\b""").containsMatchIn(text) -> {
                 score += 10
                 "HEVC"
             }
+            Regex("""\b(vp9)\b""").containsMatchIn(text) -> {
+                score += 8
+                "VP9"
+            }
             Regex("""\b(avc|x264|h\.?264)\b""").containsMatchIn(text) -> "x264"
+            Regex("""\b(divx|xvid)\b""").containsMatchIn(text) -> "Xvid"
             else -> null
         }
 

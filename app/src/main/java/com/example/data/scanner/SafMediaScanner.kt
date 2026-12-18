@@ -25,11 +25,6 @@ data class ScannedVideoFile(
 
 class SafMediaScanner(private val context: Context) {
 
-    private val videoExtensions = setOf(
-        "mp4", "mkv", "avi", "mov", "webm", "m4v", "ts", "m2ts",
-        "flv", "wmv", "3gp", "rmvb", "mpg", "mpeg", "vob", "ogv"
-    )
-
     fun persistUriPermission(uri: Uri) {
         try {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -127,9 +122,7 @@ class SafMediaScanner(private val context: Context) {
     }
 
     private fun isVideoFile(name: String, mime: String): Boolean {
-        if (mime.startsWith("video/")) return true
-        val ext = name.substringAfterLast('.', "").lowercase()
-        return ext in videoExtensions
+        return VideoFormatCatalog.isVideoFile(name, mime)
     }
 
     private fun queryDocumentName(resolver: ContentResolver, treeUri: Uri, docId: String): String? {
